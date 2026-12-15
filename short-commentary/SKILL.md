@@ -1,5 +1,5 @@
 ---
-name: youtube-short-commentary
+name: short-commentary
 description: >-
   Use this skill for two faceless YouTube Shorts commentary workflows: (1) Pre-production
   viral topic and format research—using live search_web trends to find high-performing
@@ -47,7 +47,7 @@ When the user says `"edit commentary inbox"`, `"check commentary inbox"`, or dro
 
 1. Scan pending jobs:
    ```powershell
-   python C:\Users\jayro\.gemini\config\skills\youtube-short-commentary\scripts\scan_commentary_inbox.py
+   python C:\Users\jayro\.gemini\config\skills\short-commentary\scripts\scan_commentary_inbox.py
    ```
    (Add `--include-done` if re-editing an already processed folder.)
 2. Read `settings.txt`, optional `script.txt` / brief, and inspect `voiceovers`, `clips`, `screenshots`, `music_files`, `sfx_files`, and `watermarks`.
@@ -62,7 +62,7 @@ When the user says `"edit commentary inbox"`, `"check commentary inbox"`, or dro
 ### Stage 1: Transcribe Voiceover & Auto-Tighten Pacing
 
 ```powershell
-python C:\Users\jayro\.gemini\config\skills\youtube-short-commentary\scripts\transcribe_voiceover.py `
+python C:\Users\jayro\.gemini\config\skills\short-commentary\scripts\transcribe_voiceover.py `
   "<path-to-voiceover>" `
   --out-dir "<work-dir>\vo" `
   --model base `
@@ -91,7 +91,7 @@ Wait for the user to say **"approve"** / **"go"** / request tweaks before runnin
 ### Stage 3: Generate Word-Synced Captions
 
 ```powershell
-python C:\Users\jayro\.gemini\config\skills\youtube-short-commentary\scripts\generate_commentary_captions.py `
+python C:\Users\jayro\.gemini\config\skills\short-commentary\scripts\generate_commentary_captions.py `
   --whisper-json "<work-dir>\vo\<vo_stem>_16k.json" `
   --cuts-json "<work-dir>\vo\suggested_cuts.json" `
   --preset curiosity `
@@ -104,7 +104,7 @@ Default `curiosity` preset: **1 word at a time**, bold italic white ALL-CAPS (`P
 ### Stage 4: Render `1080×1920` Commentary Short
 
 ```powershell
-python C:\Users\jayro\.gemini\config\skills\youtube-short-commentary\scripts\render_commentary_short.py `
+python C:\Users\jayro\.gemini\config\skills\short-commentary\scripts\render_commentary_short.py `
   --voiceover "<path-to-voiceover>" `
   --cuts-json "<work-dir>\vo\suggested_cuts.json" `
   --timeline-json "<work-dir>\timeline.json" `
