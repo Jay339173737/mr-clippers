@@ -6,12 +6,12 @@ A personal collection of custom Antigravity AI agent skills for automated video 
 
 | Skill | Description |
 | :--- | :--- |
+| [`larp-lifestyle-wealth-clipper`](./larp-lifestyle-wealth-clipper) | Finds and extracts visually powerful raw lifestyle, wealth, cars, travel, and luxury footage for motivational LARP and luxury edits using visual contact-sheet inspection. |
+| [`larp-motivation-clipper`](./larp-motivation-clipper) | Identifies and extracts standalone motivational and emotional raw moments with timestamps and verbatim transcripts for LARP edits. |
+| [`movie-clipper`](./movie-clipper) | Edits and packages cinematic movie scene clips into 1080x1920 vertical shorts with original dialogue, top hooks, and clean word-level captions. |
 | [`nostalgic-music-clipper`](./nostalgic-music-clipper) | Discovers, analyzes, and clips nostalgic songs, Gen-Z anthems, and live concerts into 1080p vertical music edits with progressive-highlight captions, 35mm film grain/halation, and a Copyright Risk Report. |
-| [`tjr-lifestyle-wealth-clip-finder`](./tjr-lifestyle-wealth-clip-finder) | Finds and extracts visually powerful raw lifestyle, wealth, cars, travel, and luxury footage from TJR videos using visual contact-sheet inspection. |
-| [`tjr-motivation-clip-finder`](./tjr-motivation-clip-finder) | Identifies and extracts standalone motivational and emotional raw moments from TJR videos with timestamps and verbatim transcripts. |
-| [`youtube-movie-shorts`](./youtube-movie-shorts) | Edits and packages cinematic movie scene clips into 1080x1920 YouTube Shorts with original dialogue, top hooks, and clean word-level captions. |
-| [`youtube-podcast-clipper`](./youtube-podcast-clipper) | Clips and auto-edits long-form podcasts into vertical YouTube Shorts or editable CapCut drafts with story-driven cutting, kinetic typography, and face-tracking QC. |
-| [`youtube-short-commentary`](./youtube-short-commentary) | Faceless YouTube Shorts commentary workflow covering viral topic research, ElevenLabs voiceover synthesis, captioning, and automated vertical rendering. |
+| [`podcast-clipper`](./podcast-clipper) | Clips and auto-edits long-form podcasts into vertical shorts or editable CapCut drafts with story-driven cutting, kinetic typography, and face-tracking QC. |
+| [`short-commentary`](./short-commentary) | Faceless short-form commentary workflow covering viral topic research, ElevenLabs voiceover synthesis, captioning, and automated vertical rendering. |
 
 ## Usage
 
