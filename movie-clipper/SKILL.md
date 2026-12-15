@@ -1,5 +1,5 @@
 ---
-name: youtube-movie-shorts
+name: movie-clipper
 description: >-
   Use this skill to edit and package cinematic Movie Scene Clips for YouTube Shorts
   (1080x1920) using original movie dialogue only (no voiceover), styled after the viral
@@ -29,7 +29,7 @@ When the user says `"edit movie inbox"`, `"check movie inbox"`, or drops a folde
 
 1. Scan pending jobs:
    ```powershell
-   python C:\Users\jayro\.gemini\config\skills\youtube-movie-shorts\scripts\scan_movie_inbox.py
+   python C:\Users\jayro\.gemini\config\skills\movie-clipper\scripts\scan_movie_inbox.py
    ```
    (Add `--include-done` if the user asks to re-edit or extract more clips from an already processed folder.)
 2. For each pending job folder returned, inspect `auto_mode` (`"scene"` or `"extract"`), `videos`, `music_files`, `watermarks`, `notes`, and `settings`.
@@ -45,7 +45,7 @@ When the user says `"edit movie inbox"`, `"check movie inbox"`, or drops a folde
 Run [transcribe_movie_clip.py](./scripts/transcribe_movie_clip.py) into a temporary working folder (`<work-dir>\transcript\`):
 
 ```powershell
-python C:\Users\jayro\.gemini\config\skills\youtube-movie-shorts\scripts\transcribe_movie_clip.py `
+python C:\Users\jayro\.gemini\config\skills\movie-clipper\scripts\transcribe_movie_clip.py `
   "<path-to-movie-video>" `
   --out-dir "<work-dir>\transcript" `
   --model base
@@ -79,7 +79,7 @@ Wait for the user to say **"approve"** / **"go"** / request tweaks before render
 Run [generate_movie_captions.py](./scripts/generate_movie_captions.py):
 
 ```powershell
-python C:\Users\jayro\.gemini\config\skills\youtube-movie-shorts\scripts\generate_movie_captions.py `
+python C:\Users\jayro\.gemini\config\skills\movie-clipper\scripts\generate_movie_captions.py `
   --whisper-json "<work-dir>\transcript\<video_stem>_16k.json" `
   --start <clip-start-sec> `
   --end <clip-end-sec> `
@@ -98,7 +98,7 @@ python C:\Users\jayro\.gemini\config\skills\youtube-movie-shorts\scripts\generat
 Run [render_movie_short.py](./scripts/render_movie_short.py):
 
 ```powershell
-python C:\Users\jayro\.gemini\config\skills\youtube-movie-shorts\scripts\render_movie_short.py `
+python C:\Users\jayro\.gemini\config\skills\movie-clipper\scripts\render_movie_short.py `
   --input "<path-to-movie-video>" `
   --start <clip-start-sec> `
   --end <clip-end-sec> `
