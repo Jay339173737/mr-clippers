@@ -1,5 +1,5 @@
 ---
-name: tjr-lifestyle-wealth-clip-finder
+name: larp-lifestyle-wealth-clipper
 description: Use this skill to find and extract visually powerful lifestyle, wealth, luxury, cars, travel, and success RAW footage from TJR videos (YouTube URL or local file) for motivational LARP edits, luxury lifestyle edits, and success-themed short-form videos. Uses visual contact-sheet inspection (never audio-only) and extracts 100% unedited raw footage with original audio and quality.
 ---
 
@@ -53,24 +53,24 @@ Strictly enforced:
 
 ## 5. Workflow Steps
 Use the bundled helper script at:
-`C:\Users\jayro\.gemini\config\skills\tjr-lifestyle-wealth-clip-finder\scripts\lifestyle_clip_tool.py`
+`C:\Users\jayro\.gemini\config\skills\larp-lifestyle-wealth-clipper\scripts\lifestyle_clip_tool.py`
 
 1. **Download** the video(s):
    ```powershell
-   python "C:\Users\jayro\.gemini\config\skills\tjr-lifestyle-wealth-clip-finder\scripts\lifestyle_clip_tool.py" download --url "<YOUTUBE_URL>"
+   python "C:\Users\jayro\.gemini\config\skills\larp-lifestyle-wealth-clipper\scripts\lifestyle_clip_tool.py" download --url "<YOUTUBE_URL>"
    ```
 2. **Generate visual overview contact sheets** (e.g., 1 frame every 5s in 4x4 grids with `MM:SS` timestamps on the preview JPGs):
    ```powershell
-   python "C:\Users\jayro\.gemini\config\skills\tjr-lifestyle-wealth-clip-finder\scripts\lifestyle_clip_tool.py" overview --video "<PATH_TO_SOURCE_VIDEO>" --interval 5
+   python "C:\Users\jayro\.gemini\config\skills\larp-lifestyle-wealth-clipper\scripts\lifestyle_clip_tool.py" overview --video "<PATH_TO_SOURCE_VIDEO>" --interval 5
    ```
 3. **Inspect the overview contact sheets** via `read_file` to identify all visually impressive lifestyle/car/wealth/travel/success scenes.
 4. **Zoom in on candidate windows** with 1-second contact sheets (`zoom`) to pinpoint exact clean shot start/end timestamps (avoiding mid-cut or shaky transition frames):
    ```powershell
-   python "C:\Users\jayro\.gemini\config\skills\tjr-lifestyle-wealth-clip-finder\scripts\lifestyle_clip_tool.py" zoom --video "<PATH_TO_SOURCE_VIDEO>" --ranges "01:10-01:35,04:20-04:50"
+   python "C:\Users\jayro\.gemini\config\skills\larp-lifestyle-wealth-clipper\scripts\lifestyle_clip_tool.py" zoom --video "<PATH_TO_SOURCE_VIDEO>" --ranges "01:10-01:35,04:20-04:50"
    ```
 5. **Extract raw unedited clips** from `clips_manifest.json`:
    ```powershell
-   python "C:\Users\jayro\.gemini\config\skills\tjr-lifestyle-wealth-clip-finder\scripts\lifestyle_clip_tool.py" extract --video "<PATH_TO_SOURCE_VIDEO>" --manifest "<PATH_TO_MANIFEST>" --out-dir "<PATH_TO_CLIPS_DIR>"
+   python "C:\Users\jayro\.gemini\config\skills\larp-lifestyle-wealth-clipper\scripts\lifestyle_clip_tool.py" extract --video "<PATH_TO_SOURCE_VIDEO>" --manifest "<PATH_TO_MANIFEST>" --out-dir "<PATH_TO_CLIPS_DIR>"
    ```
 6. **Verify** every extracted `.mp4` with `ffprobe` and save `clips_report.md`.
 
