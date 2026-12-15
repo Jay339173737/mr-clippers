@@ -12,7 +12,7 @@ desktop.ini
 *.tmp
 *.log
 *.mp4
-!youtube-podcast-clipper/examples/*.mp4
+!podcast-clipper/examples/*.mp4
 *.mkv
 *.mov
 *.wav
@@ -22,4 +22,4 @@ desktop.ini
 # Private local channel branding & internal configs (never push to GitHub)
 local_brand.json
 *.local.json
-youtube-podcast-clipper/SKILL.md
+podcast-clipper/SKILL.md
