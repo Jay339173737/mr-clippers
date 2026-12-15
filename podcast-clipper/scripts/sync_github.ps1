@@ -31,24 +31,31 @@ Examples:
     exit 1
 }
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$skillDir = Split-Path -Parent $PSScriptRoot
+$repoRoot = (& git -C $skillDir rev-parse --show-toplevel 2>$null)
+if ($LASTEXITCODE -ne 0 -or -not $repoRoot) {
+    Write-Error "Failed to locate git repository root for $skillDir"
+    exit 1
+}
+$repoRoot = $repoRoot.Trim()
+
 Push-Location $repoRoot
 try {
-    $status = & git status --porcelain
+    $status = & git status --porcelain -- $skillDir
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Failed to check git status in $repoRoot"
         exit 1
     }
 
     if ($status) {
-        & git add -A
+        & git add -A -- $skillDir
         if ($LASTEXITCODE -ne 0) {
             Write-Error "git add failed."
             exit 1
         }
 
         # Pre-commit leak guard: prevent any private handle in local_brand.json from being staged
-        $brandFile = Join-Path $repoRoot "local_brand.json"
+        $brandFile = Join-Path $skillDir "local_brand.json"
         if (Test-Path $brandFile) {
             try {
                 $brandCfg = Get-Content $brandFile -Raw | ConvertFrom-Json
@@ -95,7 +102,7 @@ try {
                 Write-Error "git push failed."
                 exit 1
             }
-            Write-Output "Synced to GitHub (origin/main)."
+            Write-Output "Synced podcast-clipper to GitHub mr-clippers (origin/main)."
         }
         else {
             Write-Output "Skipping push (-NoPush set)."
@@ -105,7 +112,7 @@ try {
         Write-Output @"
 Local commit saved, but no GitHub 'origin' remote is linked yet.
 Run once after creating your empty GitHub repo:
-  git remote add origin https://github.com/Jay339173737/youtube-podcast-clipper.git
+  git remote add origin https://github.com/Jay339173737/mr-clippers.git
   git push -u origin main
 "@
     }
