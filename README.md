@@ -1,6 +1,6 @@
-# Antigravity Skills Collection
+# mr-clippers
 
-A personal collection of custom Antigravity AI agent skills for automated video discovery, clipping, transcription, captioning, and short-form vertical rendering.
+A collection of custom video-clipping skills for automated video discovery, clipping, transcription, captioning, and short-form vertical rendering.
 
 ## Included Skills
 
@@ -15,4 +15,4 @@ A personal collection of custom Antigravity AI agent skills for automated video 
 
 ## Usage
 
-Clone or place this directory at `~/.gemini/config/skills/` so Antigravity automatically discovers all included skills.
+Clone or place this directory in your local skills folder (`~/.gemini/config/skills/`) to use all included clippers.
