@@ -1,0 +1,24 @@
+# Python bytecode and cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs, temporary files, and accidental video/audio renders
+*.tmp
+*.log
+*.mp4
+!examples/*.mp4
+*.mkv
+*.mov
+*.wav
+.done.json
+
+# Private local channel branding & internal workflow prompts (never push to GitHub)
+local_brand.json
+*.local.json
+SKILL.md
