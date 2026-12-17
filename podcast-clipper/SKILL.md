@@ -148,13 +148,25 @@ Use `--model small` or `turbo` if speech is fast or accented. Review only the co
 
 ---
 
-## Stage 3: Score Clips, Reconstruct Story & Write Editorial Hooks
+## Stage 3: Audience-Friendly Clip Selection, Story Reconstruction & Editorial Hooks
 
-Read [story-driven-editing.md](./references/story-driven-editing.md) and apply its **Intelligent Story-Driven Video Editor** workflow universally to **every speaker, podcast, and configured brand**. From `transcript_segments.txt` and `silences.json`, shortlist candidate clips enforcing **Quality Over Quantity**:
+Read [story-driven-editing.md](./references/story-driven-editing.md) and apply both **Audience-Friendly Clip Selection** and **Intelligent Story-Driven Video Editing** universally to **every speaker, podcast, and configured brand**.
+
+### Audience-Friendly Clip Selection (Prioritize Understandable & Engaging Moments)
+Select moments an **ordinary viewer scrolling TikTok, Instagram Reels, or YouTube Shorts** can immediately understand and enjoy without knowing the full podcast conversation—never pick a clip just because the speaker sounds intelligent or uses impressive vocabulary.
+
+- **Prioritize:** Relatable everyday statements, interesting opinions, natural humor/funny moments, simple meaningful life lessons, controversial takes (kept in context), motivational moments, engaging lifestyle/wealth stories, surprising revelations, honest emotional moments, and bold memorable statements.
+- **Easy-to-Understand Test (Mandatory):** Can someone understand it without watching the full podcast? Is the main point immediately clear? Would an average viewer stop scrolling, watch to the end, and comment/share? **Avoid** complicated/technical jargon without context, incomplete thoughts, inside jokes, long windups, or impressive-sounding fluff.
+- **Don't Force Virality:** Never invent hooks, exaggerate claims, or misrepresent the speaker—select based on actual spoken value.
+- **7-Factor Audience Ranking:** Rank candidates by: (1) Audience relatability, (2) Immediate understanding, (3) Hook strength, (4) Entertainment value, (5) Emotional impact, (6) Shareability/discussion potential, and (7) Story completeness.
+- **Required Candidate Output Fields:** For every shortlisted clip, provide: `Clip title`, `Exact start & end timestamps`, `Original verbatim dialogue`, `Suggested opening hook`, `Why ordinary viewers would enjoy it`, `Target audience`, `Audience appeal rating (1–10)`, and `Suggested "me and bro" on-screen caption` (when appropriate).
+
+### Story Reconstruction & Pacing Rules
+From `transcript.txt` / `transcript_segments.txt` and `silences.json`, enforce **Quality Over Quantity**:
 - **Strict 30-Second Duration (`25–35s`):** Target **25–35 seconds** (~30s) for every Short. **Never exceed 35 seconds without explicit user approval**, and never pad weak dialogue just to reach 30s. Reject any candidate that takes too long to reach the point, relies on filler/effects, or lacks a complete payoff.
 - **4-Beat 30s Pacing (`0–3s / 3–15s / 15–27s / 27–30s`):** Whenever natural, build **HOOK (`0–3s`) → DEVELOPMENT (`3–15s`) → PAYOFF (`15–27s`) → ENDING (`27–30s`)**. Cut filler, repetition, stutters, slow intros, and dead air—rearranging non-linear segments via `--cuts-json` only when it strengthens the natural story without distorting original meaning or creating jarring audio jumps.
 - **Keep Natural Human Cadence:** Preserve crisp `0.1s` micro-breaths and genuine emotional pauses; never rewrite or invent spoken words.
-- **10-Point Quality Score & Story Edit Plan (`<work-dir>\clip_0X_story_plan.md`):** Before rendering, score every candidate **`/10`** (hook strength, word selection, sentence connection, pacing, emotional impact, message clarity, ending strength, retention potential) and document **A. Final Story**, **B. Editing Timeline**, **C. Editing Reason**, **D. Emotional Direction**, and **E. Final Quality Check**. Only recommend/render high-scoring clips.
+- **10-Point Quality Score & Story Edit Plan (`<work-dir>\clip_0X_story_plan.md`):** Before rendering, score every candidate **`/10`** and document **A. Final Story**, **B. Editing Timeline**, **C. Editing Reason**, **D. Emotional Direction**, and **E. Final Quality Check**. Only recommend/render high-scoring clips.
 - Write a crisp **2-line hook** (`~45–65 chars` total) that opens a curiosity loop without spoiling the payoff.
 - **Campaign KPI weighting:** When a brief sets an engagement-rate minimum (e.g., `≥ 0.8%` likes + comments), prioritize polarizing/contrarian claims, relatable confessions, and save-worthy frameworks that spark discussion.
 
