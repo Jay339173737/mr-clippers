@@ -22,4 +22,3 @@ desktop.ini
 # Private local channel branding & internal configs (never push to GitHub)
 local_brand.json
 *.local.json
-podcast-clipper/SKILL.md
