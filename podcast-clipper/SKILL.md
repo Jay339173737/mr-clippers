@@ -3,7 +3,9 @@ name: podcast-clipper
 description: >-
   Use this skill when clipping or auto-editing long-form podcasts (such as 1-hour episodes)
   for YouTube Shorts or YouTube video clips. Supports Auto-Inbox mode ('clip inbox') for
-  processing newly dropped podcast folders, ALWAYS asks which podcast brand profile to render for
+  processing newly dropped podcast folders, Reference Clip Matching & Automatic Extraction
+  (locating and extracting clean unedited raw segments from long-form source videos to match a
+  short-form reference clip), ALWAYS asks which podcast brand profile to render for
   first (from gitignored local_brand.json) and checks for a campaign brief before editing,
   enforcing brand templates (Dark-Cinema Editorial vs. Red & Black Editorial Layout) and campaign
   compliance rules (watermarks, hashtags, no-AI-footage restrictions), then applies intelligent
@@ -46,6 +48,47 @@ When the user says `"clip inbox"`, `"check for new podcasts"`, or drops a folder
    - **Stage 0B Compliance Auto-Check:** If a brief file is present, read it and lock in all campaign rules automatically (pause only if the brief mandates a watermark that is missing from the folder). If **no** brief file is present in the folder, ask once (together with Stage 0A): *"No campaign brief found in `<folder>` — is this an organic post, or do you have a brief to attach?"* before rendering.
    - Run **Stages 1–8** automatically using `--brand <selected-brand-id>`, outputting finished Shorts + `thumbnails\clip_0X_thumb.png` + `post_captions.txt` into `E:\Creatives\04_Finished_Exports\Podcast_Shorts\AI_Editor_Ready_to_Post\<output_subdir>\<folder-name>\` (when `output_subdir` is configured on the selected brand, keeping brands cleanly separated) and writing `<inbox-folder>\.done.json` with the rendered clip timestamps (so future *"5 more clips"* requests never repeat timestamps).
    - Print all Stage 8 copy-ready Titles, Hook Captions, Credits/CTAs, Required Hashtags, and the Ready-to-Post summary block (including the thumbnails) directly in chat.
+
+---
+
+## Reference Clip Matching & Automatic Extraction
+
+When the user provides a **short-form reference clip** alongside its **long-form source video(s)** and asks to locate and extract the matching original segment (do **not** recreate the reference edit—deliver clean, unedited raw footage):
+
+**Core Rule:** `REFERENCE CLIP → ANALYZE → FIND IN ORIGINAL VIDEO → VERIFY → EXTRACT EXACT FOOTAGE → DELIVER RAW CLIP`
+
+1. **Analyze the Reference Clip:**
+   - Transcribe the entire reference clip (`word_timestamps=True`) and inspect its frames/audio.
+   - Identify exact spoken words, speaker/conversation context, beginning and ending dialogue, sentence sequence, and any jump cuts that combine separate parts of the original video.
+2. **Find the Match in the Source Video (Reuse Saved Transcripts):**
+   - **Never re-transcribe** a source video if a saved transcript (`transcript.txt`, `transcript.srt`, `*_whisper.json`, or `transcript\transcript_segments.txt`) already exists—load and search it directly.
+   - Account for mid-sentence starts/ends, removed pauses, jump cuts, deleted words, and minor audio/playback speed differences.
+   - If multiple source videos could match, **ask the user** before extracting.
+3. **Identify Exact Timestamps:**
+   - Determine exact `HH:MM:SS.mmm` source start & end timestamps, first spoken word, last spoken word, and total extracted duration—verified against the original footage (never estimated from the reference clip's duration).
+4. **Extract Clean, Unedited Source Footage:**
+   - Run [match_reference_clip.py](./scripts/match_reference_clip.py) (or equivalent `ffmpeg` extraction) into `<source-dir>\clips\`:
+     ```powershell
+     python C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\match_reference_clip.py `
+       --reference "<path-to-reference-clip.mp4>" `
+       --source "<path-to-source-or-folder>" `
+       --transcribe-missing
+     ```
+   - Preserve original resolution, frame rate, and original speaker audio. **Do NOT** add music, B-roll, subtitles, transitions, color grading, or visual effects.
+   - If the reference combines multiple separate sections from different parts of the source video, identify and extract **each matching section separately** (never pretend they are one continuous segment).
+   - Never edit the original source file and never overwrite existing clips (auto-version `_v02`, etc.).
+5. **Verify Before Delivering:**
+   - Compare the extracted clip against the reference: confirm matching dialogue, clean beginning/ending with no cut-off words or unintended footage, and correct source video. If an exact match cannot be confirmed, report the closest match and explain the uncertainty—**never fabricate a match**.
+6. **Required Output Format (per matched clip):**
+   - **Reference Clip:** `<reference filename>`
+   - **Source Video:** `<original filename>`
+   - **Match Information:**
+     - Original start: `HH:MM:SS.mmm`
+     - Original end: `HH:MM:SS.mmm`
+     - Duration: `XX seconds`
+     - Matching confidence: `XX%`
+   - **Extracted File:** `<clean original footage path>`
+   - **Verification:** Brief explanation of why this is the correct match (dialogue, context, any jump cuts/split segments).
 
 ---
 
