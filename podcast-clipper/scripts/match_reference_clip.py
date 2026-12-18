@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".m4v"}
@@ -496,6 +497,31 @@ def extract_clean_segment(
     subprocess.run(cmd, check=True, capture_output=True, text=True)
 
 
+def download_reference_video(url: str, temp_dir: Path) -> Path:
+    """Download a reference video into a temporary working folder without modifying it."""
+    ytdlp_bin = require_bin("yt-dlp")
+    out_tpl = str(temp_dir / "ref_%(id)s.%(ext)s")
+    cmd = [
+        ytdlp_bin,
+        "--no-playlist",
+        "-f",
+        "bv*+ba/b",
+        "--merge-output-format",
+        "mp4",
+        "-o",
+        out_tpl,
+        url,
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    downloaded = [
+        p for p in sorted(temp_dir.iterdir())
+        if p.is_file() and p.suffix.lower() in VIDEO_EXTS
+    ]
+    if not downloaded:
+        sys.exit(f"Error: yt-dlp finished but no video file was found in {temp_dir}")
+    return downloaded[0]
+
+
 def collect_sources(sources: list[str]) -> list[Path]:
     """Expand file and directory paths into a deduplicated list of source videos."""
     found: list[Path] = []
@@ -518,7 +544,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Analyze a reference short-form clip, match its dialogue in long-form source video(s), and extract clean unedited footage."
     )
-    parser.add_argument("--reference", required=True, help="Path to the short-form reference clip.")
+    ref_group = parser.add_mutually_exclusive_group(required=True)
+    ref_group.add_argument("--reference", help="Path to a local short-form reference clip.")
+    ref_group.add_argument(
+        "--reference-url",
+        help="Video URL to temporarily download, match, extract, verify, and then delete.",
+    )
+    parser.add_argument(
+        "--keep-temp-ref",
+        action="store_true",
+        help="Keep the temporary downloaded reference folder (default: delete after verified extraction).",
+    )
     parser.add_argument(
         "--source",
         required=True,
@@ -564,9 +600,14 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    ref_path = Path(args.reference).expanduser().resolve()
-    if not ref_path.exists():
-        sys.exit(f"Error: reference clip not found: {ref_path}")
+    temp_ref_dir: Path | None = None
+    if args.reference_url:
+        temp_ref_dir = Path(tempfile.mkdtemp(prefix="ref_match_"))
+        ref_path = download_reference_video(args.reference_url, temp_ref_dir)
+    else:
+        ref_path = Path(args.reference).expanduser().resolve()
+        if not ref_path.exists():
+            sys.exit(f"Error: reference clip not found: {ref_path}")
 
     source_paths = [p for p in collect_sources(args.source) if p != ref_path]
     if not source_paths:
@@ -636,12 +677,26 @@ def main() -> None:
             seg["extracted_file"] = str(out_file)
             extracted_files.append(str(out_file))
 
+    cleanup_status = {
+        "temp_reference_used": bool(temp_ref_dir),
+        "temp_reference_deleted": False,
+        "extracted_clips_verified": False,
+        "temp_dir": str(temp_ref_dir) if temp_ref_dir else None,
+    }
+    if extracted_files:
+        all_exist = all(Path(f).exists() and Path(f).stat().st_size > 0 for f in extracted_files)
+        cleanup_status["extracted_clips_verified"] = all_exist
+        if temp_ref_dir and all_exist and not args.keep_temp_ref:
+            shutil.rmtree(temp_ref_dir, ignore_errors=False)
+            cleanup_status["temp_reference_deleted"] = not temp_ref_dir.exists()
+
     report = {
-        "reference_clip": str(ref_path),
+        "reference_clip": args.reference_url or str(ref_path),
         "reference_transcript": ref_transcript,
         "ambiguous_multiple_sources": ambiguous,
         "candidates": candidates,
         "extracted_files": extracted_files,
+        "cleanup_status": cleanup_status,
     }
     print(json.dumps(report, indent=2))
 

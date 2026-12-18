@@ -74,6 +74,7 @@ When the user provides a **short-form reference clip** alongside its **long-form
        --source "<path-to-source-or-folder>" `
        --transcribe-missing
      ```
+     *(If the user provides a video link instead of a local file, pass `--reference-url "<url>"`—see Temporary Reference Video Download & Cleanup below.)*
    - Preserve original resolution, frame rate, and original speaker audio. **Do NOT** add music, B-roll, subtitles, transitions, color grading, or visual effects.
    - If the reference combines multiple separate sections from different parts of the source video, identify and extract **each matching section separately** (never pretend they are one continuous segment).
    - Never edit the original source file and never overwrite existing clips (auto-version `_v02`, etc.).
@@ -89,6 +90,19 @@ When the user provides a **short-form reference clip** alongside its **long-form
      - Matching confidence: `XX%`
    - **Extracted File:** `<clean original footage path>`
    - **Verification:** Brief explanation of why this is the correct match (dialogue, context, any jump cuts/split segments).
+
+### Temporary Reference Video Download & Cleanup (Link Provided)
+**Core Rule:** `DOWNLOAD REFERENCE → ANALYZE → MATCH ORIGINAL FOOTAGE → EXTRACT → VERIFY → DELIVER → DELETE TEMPORARY REFERENCE`
+
+When the user provides a **video link** specifically for Reference Clip Matching:
+1. **Download to Temp Folder:** Download the reference video via `--reference-url "<url>"` (using `yt-dlp` into an isolated temporary working folder) without modifying or editing it.
+2. **Match & Extract:** Analyze the downloaded reference, match against the original source video, extract the clean unedited footage, and deliver it.
+3. **Delete Temporary Reference After Delivery:** Once the extracted clip is verified and delivered, **delete** the downloaded reference video and any temporary audio/processing files created specifically for reference analysis. **Never** delete original source videos, extracted clips, reusable transcripts, permanent project files, or any files that existed before the task.
+4. **Cleanup Verification:** Confirm that the extracted clip exists, confirm that the temporary reference download has been deleted, and report the cleanup status (`extracted_clips_verified`, `temp_reference_deleted`).
+
+### Scope Restriction — Reference Clip Matching Only
+- The temporary download and deletion workflow applies **ONLY** when the user explicitly provides a reference video link for Reference Clip Matching.
+- **Never** apply reference-video download or deletion rules to normal clipping, podcast analysis, B-roll selection, or other editing tasks—preserve all source videos, transcripts, and completed clips.
 
 ---
 
