@@ -147,14 +147,16 @@ When a campaign brief is provided, extract and lock in a **Campaign Compliance C
 
 **Hard Stop:** Never start rendering campaign clips until required platform watermark assets (when mandated by the brief) are downloaded and verified on disk.
 
-### Stage 0C — Story-First B-Roll Selection Preview & Approval Gate (Mandatory)
-Before rendering or publishing (together with Stage 0A/0B, unless already specified in `settings.txt` or blocked by a campaign brief's "real campaign footage only" rule), **always ask the user**:
-> *"Would you like to add B-roll / visual variety (Cinematic/Real-Life, Emotional Storytelling, Symbolic Visuals, Anime/Animated, Vector/Motion Graphics, or Lifestyle/Documentary), or keep these clips clean speaker-only?"*
+### Stage 0C — B-Roll Selection (Ask Me First) & Creative Control (Mandatory)
+**Core Rule: `ASK FIRST → WAIT FOR USER'S B-ROLL SELECTION → THEN EDIT.`**
 
-When B-roll IS enabled:
-1. **Multiple Relevant B-Roll Shots & Visual Retention:** Do not limit a clip to just 1 B-roll shot when the duration and campaign guidelines support more—plan **multiple distinct, varied B-roll cutaways** (movie scenes, anime, city skylines, luxury/lifestyle, atmospheric cinematics) spaced naturally across the dialogue so talking-head footage never feels static, while strictly honoring any campaign brief limits (e.g., max 1 B-roll per 7 seconds, speaker ≥ 50% on screen, calm/respectful tone).
-2. **Understand the Message First (Never Random Stock):** Match every visual to the actual meaning and emotion behind the spoken sentence—not bare keywords—using `E:\Creatives\03_Asset_Library\B_Roll\` (`Cinema_And_Motivational\`, `Aesthetic_And_Nature\`, `Urban_Traffic_And_Office\`, `Anime\`, `Vector_And_Motion\`, `Viral_And_Animals\`) or crisp programmatic motion graphics. Track previously used B-roll so shots never repeat across a batch, and **keep original podcast footage** whenever the speaker's facial expressions, gestures, or delivery are stronger than a cutaway.
-3. **B-Roll Timeline Preview — STOP & Wait for Approval:** Before generating, downloading, or inserting B-roll (unless the user explicitly tells you to auto-pick), present a complete **B-Roll Timeline** specifying `Exact timestamp`, `Duration`, `Exact spoken sentence`, `Suggested B-roll footage & category`, `Why the visual fits`, and `Transition back to original footage` (plus which moments stay 100% on the speaker), then **STOP and wait for user approval**.
+1. **Before Editing or Selecting B-Roll, Inspect & Ask First:** Whenever the user provides raw clips for editing (unless `broll=off` or blocked by a campaign brief's "real campaign footage only" rule), **DO NOT immediately select or insert B-roll** and **never assume which B-roll category the user wants**—even if another category seems more suitable. First inspect the available folders/categories inside `E:\Creatives\03_Asset_Library\B_Roll\`, show them to the user, and ask:
+   > *"Which B-roll style or category would you like me to use for this edit?"* *(or if they prefer clean speaker-only)*
+2. **After the User Chooses:**
+   - **Use the selected category as the primary source:** Browse that chosen folder to find footage matching the speaker's actual message and emotion (never pull from other categories unless the user explicitly approves it).
+   - **Multiple Relevant B-Roll Shots & Zero Repeats:** Plan multiple distinct, varied B-roll cutaways when appropriate across the dialogue while strictly honoring campaign brief limits (e.g., max 1 B-roll per 7 seconds, speaker ≥ 50% on screen, calm/respectful tone), avoiding unnecessary repeats, and **keeping original podcast footage** whenever the speaker's facial expressions, gestures, or delivery are stronger than a cutaway.
+   - **B-Roll Timeline Preview — STOP & Wait for Approval:** Before downloading or inserting B-roll (unless the user explicitly tells you to auto-pick), present a complete **B-Roll Timeline** specifying `Exact timestamp`, `Duration`, `Exact spoken sentence`, `Suggested B-roll footage & category`, `Why the visual fits`, and `Transition back to original footage` (plus which moments stay 100% on the speaker), then **STOP and wait for user approval**.
+3. **Creative Control Gate:** Before applying camera auto-angle (`multi_cam`), AI reframing, dynamic zooms (`punch_cuts`/`slow_push`), or other visual enhancements, **ask for the user's permission separately**. Never add or replace music without explicit permission.
 
 ### Stage 0D — Flexible Two-Stage Editing Workflow (Mandatory Ask Before Starting)
 **ALWAYS ask the user which workflow they want BEFORE processing or editing anything** (never assume a previous choice applies permanently, and never combine both options unless explicitly requested):
