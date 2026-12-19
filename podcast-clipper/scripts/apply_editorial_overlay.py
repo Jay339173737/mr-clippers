@@ -193,7 +193,8 @@ def render_top_overlay_png(
     head_size: int = 60,
     line_step: int = 78,
 ) -> Path:
-    poppins_sb = find_font([
+    head_font_path = find_font([
+        str(ASSETS_FONTS / "YDGothic 160 Pro.ttf"),
         r"%LOCALAPPDATA%\Microsoft\Windows\Fonts\Poppins-SemiBold.ttf",
         str(ASSETS_FONTS / "Poppins-Bold.ttf"),
         r"C:\Windows\Fonts\Poppins-SemiBold.ttf",
@@ -207,7 +208,7 @@ def render_top_overlay_png(
         r"C:\Windows\Fonts\segoeuib.ttf",
     ])
 
-    f_head = ImageFont.truetype(str(poppins_sb), head_size)
+    f_head = ImageFont.truetype(str(head_font_path), head_size)
     f_handle = ImageFont.truetype(str(handle_font_path), 34)
 
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -291,14 +292,14 @@ def write_minimal_ass(
     accent_hex: str,
     climax_words: set[str],
     y_pos: int = 1230,
-    font_name: str = "Poppins",
+    font_name: str = "YDGO16",
     font_size: int = 84,
 ) -> Path:
-    """Write prominent Poppins Bold captions with crisp dark outline + drop shadow for bright backgrounds."""
+    """Write prominent YDGothic 100 Pro (160 Pro) captions with crisp dark outline + drop shadow."""
     norm_climax = {w.strip().lower().strip(".,!?;:\"'") for w in climax_words if w.strip()}
     accent_ass = hex_to_ass_bgr(accent_hex)
 
-    # BorderStyle=1, Bold=-1 (Poppins Bold), Outline=3.5 pure black, Shadow=4 deep dark shadow
+    # BorderStyle=1, Bold=0 (YDGothic 160 Pro is natively bold weight 160), Outline=3.5 black, Shadow=4 deep shadow
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -308,7 +309,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: MinimalSub,{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H18000000,&H90000000,-1,0,0,0,100,100,-1,0,1,3.5,4,5,80,80,0,1
+Style: MinimalSub,{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H18000000,&H90000000,0,0,0,0,100,100,-1,0,1,3.5,4,5,80,80,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -426,7 +427,7 @@ def main() -> int:
             accent_hex=accent,
             climax_words=climax_words,
             y_pos=args.y_sub,
-            font_name="Poppins",
+            font_name="YDGO16",
             font_size=args.sub_size,
         )
         ass_escaped = str(ass_file).replace("\\", "/").replace(":", "\\:")
