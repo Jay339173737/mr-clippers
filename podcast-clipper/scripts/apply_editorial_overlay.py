@@ -205,13 +205,13 @@ def write_minimal_ass(
     accent_hex: str,
     climax_words: set[str],
     y_pos: int = 1180,
-    font_name: str = "Arial",
-    font_size: int = 62,
+    font_name: str = "Poppins ExtraBold",
+    font_size: int = 82,
 ) -> Path:
     norm_climax = {w.strip().lower().strip(".,!?;:\"'") for w in climax_words if w.strip()}
     accent_ass = hex_to_ass_bgr(accent_hex)
 
-    # BorderStyle=1 with Outline=0 and Shadow=3 + \blur2 produces a clean soft drop shadow with zero cartoon outline
+    # Crisp dark outline (4.0px) + strong soft drop shadow (4.5px) guarantees legibility even on pure white clothing
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -221,7 +221,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: MinimalSub,{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H80000000,&HB0000000,-1,0,0,0,100,100,-1,0,1,0,3,5,80,80,0,1
+Style: MinimalSub,{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H10000000,&H55000000,-1,0,0,0,100,100,-1,0,1,4.0,4.5,5,80,80,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -234,7 +234,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         color_tag = f"\\c{accent_ass}" if is_climax else ""
         text = b["text"].replace("{", "(").replace("}", ")")
         lines.append(
-            f"Dialogue: 0,{start_s},{end_s},MinimalSub,,0,0,0,,{{\\an5\\pos(540,{y_pos})\\blur2{color_tag}}}{text}\n"
+            f"Dialogue: 0,{start_s},{end_s},MinimalSub,,0,0,0,,{{\\an5\\pos(540,{y_pos})\\blur0.8{color_tag}}}{text}\n"
         )
     out_path.write_text("".join(lines), encoding="utf-8")
     return out_path
@@ -311,7 +311,13 @@ def main() -> int:
             y_pos=args.y_sub,
         )
         ass_escaped = str(ass_file).replace("\\", "/").replace(":", "\\:")
-        filter_complex = f"[0:v][1:v]overlay=0:0:shortest=1[ov];[ov]ass='{ass_escaped}'[vout]"
+        fonts_dir = _LOCAL_APPDATA / "Microsoft" / "Windows" / "Fonts"
+        if fonts_dir.exists():
+            fonts_escaped = str(fonts_dir).replace("\\", "/").replace(":", "\\:")
+            ass_filter = f"ass='{ass_escaped}':fontsdir='{fonts_escaped}'"
+        else:
+            ass_filter = f"ass='{ass_escaped}'"
+        filter_complex = f"[0:v][1:v]overlay=0:0:shortest=1[ov];[ov]{ass_filter}[vout]"
 
         cmd = [
             "ffmpeg", "-y",
