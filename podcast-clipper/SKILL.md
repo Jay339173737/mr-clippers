@@ -352,19 +352,37 @@ Cross-check the **Stage 0 Campaign Compliance Checklist** before writing any pos
 
 ---
 
-## Git & GitHub Versioning (Conventional Commits)
+## Git & GitHub Versioning (Conventional Commits & Mandatory Change Reporting)
 
-This skill folder is tracked inside the `mr-clippers` Git repository (`https://github.com/Jay339173737/mr-clippers`, `main` branch). Whenever any file in `podcast-clipper` is added, modified, or fixed:
+**Core Rule:** `EVERY CHANGE → REVIEW → VERIFY → COMMIT → REPORT`
 
-1. **Use Conventional Commits** so every change is organized and traceable:
-   - `feat(<scope>): ...` — new capability, renderer, B-roll engine, or workflow stage
-   - `fix(<scope>): ...` — bug fix, framing/caption/audio/path correction
-   - `docs(<scope>): ...` — updates to `SKILL.md`, `README.md`, or `references/`
-   - `refactor(<scope>): ...` — code cleanup without behavior change
-   - `perf(<scope>): ...` — speed, memory, or token-efficiency improvement
-   - `chore(<scope>): ...` — `.gitignore`, tooling, or housekeeping
-2. **Commit & push automatically** after finishing a skill edit (keep commits atomic—one logical change per commit):
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File "C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\sync_github.ps1" "feat(scope): short summary of change"
-   ```
-3. **Never commit** `__pycache__/`, `.pyc`, temporary logs, or rendered episode `.mp4`/`.wav` clips.
+This skill folder is tracked inside the `mr-clippers` Git repository (`https://github.com/Jay339173737/mr-clippers`, `main` branch). Every time any project file, skill file, script, configuration, or asset in `podcast-clipper` is modified or created:
+
+1. **After Every Change (Review & Verify):**
+   - Review all modified and newly created files (`git status`, `git diff`).
+   - Identify exactly what changed and why the change was made.
+   - Check for accidental modifications and run relevant verification checks before committing.
+2. **Atomic Git Commits (Conventional Commits):**
+   - Stage **only** the files belonging to one logical change (commit changes 1 by 1; never include unrelated files).
+   - Use clear Conventional Commits messages:
+     - `feat(<scope>): ...` — new capability, renderer, B-roll engine, or workflow stage
+     - `fix(<scope>): ...` — bug fix, framing/caption/audio/path correction
+     - `docs(<scope>): ...` — updates to `SKILL.md`, `README.md`, or `references/`
+     - `refactor(<scope>): ...` — code cleanup without behavior change
+     - `perf(<scope>): ...` — speed, memory, or token-efficiency improvement
+     - `chore(<scope>): ...` — `.gitignore`, tooling, or housekeeping
+   - **Never commit** `__pycache__/`, `.pyc`, temporary files, caches, generated junk, rendered episode `.mp4`/`.wav` clips, or sensitive information (`local_brand.json` / private handles).
+   - **Never** overwrite or rewrite existing commit history without permission, ask before any destructive Git operation, and never commit changes requiring approval before approval is granted.
+   - Commit and push atomically (use explicit `git add <files>` + `git commit` + `git push` when separating multiple logical changes 1 by 1; for a single isolated skill change, use `sync_github.ps1`):
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File "C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\sync_github.ps1" "feat(scope): short summary of change"
+     ```
+3. **Mandatory Change Report (After Every Commit):**
+   - **What changed:** List modified/created files and explain each change in plain language.
+   - **Commit information:** Commit message, commit hash, and exact files included.
+   - **Verification:** Checks performed and whether each passed or failed.
+4. **Honesty & Safety Rules:**
+   - Never silently modify files without reporting it.
+   - Never claim a commit or push succeeded if it failed.
+   - Report clearly if Git is unavailable or the folder is not a repository.
+   - Never pretend an incomplete change is finished.
