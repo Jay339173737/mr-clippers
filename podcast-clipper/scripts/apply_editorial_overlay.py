@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Apply non-destructive editorial branding & minimal lowercase subtitles onto a user-edited Short.
+"""Apply non-destructive editorial branding & prominent Poppins Bold subtitles onto a user-edited Short.
 
 Preserves 100% of the source video's cuts, B-roll, timing, music, and SFX (`-c:a copy`).
 Approved Editorial Profile + Dark-Mode Vermilion (#E5484D) Spec:
-  - Real circular profile avatar + @handle + verified badge (left-aligned at x=108, y=355)
-  - Static 2-line left-aligned Poppins SemiBold sentence-case headline (y=468) with #E5484D keywords
-  - Centered 1-2 word all-lowercase bold subtitles (y=1180) with soft black drop shadow and optional climax pop
+  - Clean circular profile avatar (84x84, square center-cropped, zero distortion) + @handle + white-free verified badge
+  - Static 2-line left-aligned Poppins SemiBold sentence-case headline (x=108, y=468) with #E5484D keywords
+  - Video fitted cleanly into a 1080x785 window at (0, 705) on pure #000000 canvas (zero stretching/distortion)
+  - Prominent centered 1-2 word lowercase Poppins Bold (70px) subtitles with crisp dark outline + shadow for high contrast
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +26,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
+ASSETS_FONTS = SKILL_ROOT / "assets" / "fonts"
 _LOCAL_APPDATA = Path(os.environ.get("LOCALAPPDATA", r"C:\Users\jayro\AppData\Local"))
 DEFAULT_AVATAR = (
     _LOCAL_APPDATA
@@ -43,6 +46,12 @@ DEFAULT_BADGE = (
     / "Resources"
     / "ab984babbeffb9ebe0e608d461f6734a.jpg"
 )
+
+CANVAS_W = 1080
+CANVAS_H = 1920
+WIN_W = 1080
+WIN_H = 785
+WIN_Y = 705
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brand_profiles import resolve_brand  # noqa: E402
@@ -76,25 +85,96 @@ def format_ass_time(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def load_circular_avatar(path: Path, size: int = 76) -> Image.Image | None:
-    if not path.exists():
-        return None
-    av = Image.open(path).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
-    mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
-    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    out.paste(av, (0, 0), mask)
-    return out
+def probe_video_info(video_path: Path) -> tuple[int, int, str]:
+    cmd = [
+        "ffprobe", "-v", "error",
+        "-select_streams", "v:0",
+        "-show_entries", "stream=width,height,r_frame_rate",
+        "-of", "csv=p=0:s=,",
+        str(video_path),
+    ]
+    out = subprocess.check_output(cmd, text=True).strip()
+    w_s, h_s, fps_s = out.splitlines()[0].split(",")
+    return int(w_s), int(h_s), (fps_s.strip() or "30")
 
 
-def load_clean_badge(path: Path, size: int = 30) -> Image.Image | None:
+def load_circular_avatar(path: Path, size: int = 84) -> Image.Image | None:
+    """Center-crop to 1:1 square first (zero stretching), then apply 4x supersampled anti-aliased circular mask."""
     if not path.exists():
         return None
-    bg = Image.open(path).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
-    ba = np.array(bg)
-    is_dark = (ba[:, :, 0] < 25) & (ba[:, :, 1] < 25) & (ba[:, :, 2] < 25)
-    ba[is_dark, 3] = 0
-    return Image.fromarray(ba)
+    av = Image.open(path).convert("RGBA")
+    w, h = av.size
+    side = min(w, h)
+    # Trim 2% inset to eliminate any JPEG border artifacts while keeping 1:1 aspect ratio
+    crop_side = max(1, int(round(side * 0.96)))
+    left = (w - crop_side) // 2
+    top = (h - crop_side) // 2
+    av = av.crop((left, top, left + crop_side, top + crop_side))
+
+    ss = size * 4
+    av_hi = av.resize((ss, ss), Image.Resampling.LANCZOS)
+    mask_hi = Image.new("L", (ss, ss), 0)
+    ImageDraw.Draw(mask_hi).ellipse((2, 2, ss - 3, ss - 3), fill=255)
+    out_hi = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    out_hi.paste(av_hi, (0, 0), mask_hi)
+    return out_hi.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def load_clean_badge(path: Path, size: int = 32) -> Image.Image | None:
+    """Strip white or black outer square background via border flood-fill, preserving the interior checkmark."""
+    if not path.exists():
+        return None
+    work_sz = 256
+    im = Image.open(path).convert("RGBA").resize((work_sz, work_sz), Image.Resampling.LANCZOS)
+    arr = np.array(im)
+    rgb = arr[:, :, :3].astype(np.int16)
+
+    # Detect whether corners are light (white JPEG bg) or dark (black bg)
+    corner_lum = int(rgb[2, 2].mean())
+    if corner_lum > 180:
+        is_bg = (rgb[:, :, 0] > 215) & (rgb[:, :, 1] > 215) & (rgb[:, :, 2] > 215)
+    else:
+        is_bg = (rgb[:, :, 0] < 35) & (rgb[:, :, 1] < 35) & (rgb[:, :, 2] < 35)
+
+    h, w = is_bg.shape
+    visited = np.zeros((h, w), dtype=bool)
+    q: deque[tuple[int, int]] = deque()
+    for x in range(w):
+        if is_bg[0, x]:
+            visited[0, x] = True
+            q.append((0, x))
+        if is_bg[h - 1, x]:
+            visited[h - 1, x] = True
+            q.append((h - 1, x))
+    for y in range(h):
+        if is_bg[y, 0] and not visited[y, 0]:
+            visited[y, 0] = True
+            q.append((y, 0))
+        if is_bg[y, w - 1] and not visited[y, w - 1]:
+            visited[y, w - 1] = True
+            q.append((y, w - 1))
+
+    while q:
+        cy, cx = q.popleft()
+        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+            if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and is_bg[ny, nx]:
+                visited[ny, nx] = True
+                q.append((ny, nx))
+
+    arr[visited, 3] = 0
+
+    # Trim tight bounding box of the visible badge + slight circular anti-alias shave (removes 1px white fringe)
+    ys, xs = np.where(arr[:, :, 3] > 20)
+    if len(ys) == 0:
+        return None
+    crop = Image.fromarray(arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
+    cw, ch = crop.size
+    mask = Image.new("L", (cw, ch), 0)
+    inset = max(2, int(round(min(cw, ch) * 0.025)))
+    ImageDraw.Draw(mask).ellipse((inset, inset, cw - 1 - inset, ch - 1 - inset), fill=255)
+    clean = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    clean.paste(crop, (0, 0), mask)
+    return clean.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def render_top_overlay_png(
@@ -105,49 +185,55 @@ def render_top_overlay_png(
     accent_hex: str,
     avatar_path: Path | None = None,
     badge_path: Path | None = None,
-    width: int = 1080,
-    height: int = 1920,
+    width: int = CANVAS_W,
+    height: int = CANVAS_H,
     x_left: int = 108,
-    y_profile: int = 355,
-    y_head: int = 468,
-    head_size: int = 52,
-    line_step: int = 70,
+    y_profile: int = 330,
+    y_head: int = 450,
+    head_size: int = 60,
+    line_step: int = 78,
 ) -> Path:
     poppins_sb = find_font([
         r"%LOCALAPPDATA%\Microsoft\Windows\Fonts\Poppins-SemiBold.ttf",
+        str(ASSETS_FONTS / "Poppins-Bold.ttf"),
         r"C:\Windows\Fonts\Poppins-SemiBold.ttf",
         r"C:\Windows\Fonts\segoeuib.ttf",
         r"C:\Windows\Fonts\arialbd.ttf",
     ])
     handle_font_path = find_font([
-        str(SKILL_ROOT / "assets" / "fonts" / "TikTokSans-SemiBold.ttf"),
-        str(SKILL_ROOT / "assets" / "fonts" / "Inter-SemiBold.ttf"),
+        str(ASSETS_FONTS / "TikTokSans-SemiBold.ttf"),
+        str(ASSETS_FONTS / "Inter-SemiBold.ttf"),
         r"%LOCALAPPDATA%\Microsoft\Windows\Fonts\Poppins-SemiBold.ttf",
         r"C:\Windows\Fonts\segoeuib.ttf",
     ])
 
     f_head = ImageFont.truetype(str(poppins_sb), head_size)
-    f_handle = ImageFont.truetype(str(handle_font_path), 32)
+    f_handle = ImageFont.truetype(str(handle_font_path), 34)
 
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
 
-    # Profile header row: circular avatar + @handle + verified badge
+    # Profile header row: 84x84 circular avatar + vertically centered @handle + white-free verified badge
     cur_x = x_left
-    av_size = 76
+    av_size = 84
+    center_y = y_profile + av_size // 2
+
     av_img = load_circular_avatar(avatar_path, size=av_size) if avatar_path else None
     if av_img is not None:
         canvas.alpha_composite(av_img, (cur_x, y_profile))
-        cur_x += av_size + 18
+        cur_x += av_size + 20
 
     if handle:
-        draw.text((cur_x, y_profile + 18), handle, font=f_handle, fill="#FFFFFF")
         hb = draw.textbbox((0, 0), handle, font=f_handle)
+        th = hb[3] - hb[1]
+        ty = center_y - th // 2 - hb[1]
+        draw.text((cur_x, ty), handle, font=f_handle, fill="#FFFFFF")
         cur_x += (hb[2] - hb[0]) + 10
 
-    bd_img = load_clean_badge(badge_path, size=30) if badge_path else None
+    bd_size = 32
+    bd_img = load_clean_badge(badge_path, size=bd_size) if badge_path else None
     if bd_img is not None:
-        canvas.alpha_composite(bd_img, (cur_x, y_profile + 23))
+        canvas.alpha_composite(bd_img, (cur_x, center_y - bd_size // 2))
 
     norm_hl = {w.strip().lower().strip(".,!?;:\"'") for w in highlight_words if w.strip()}
 
@@ -204,14 +290,15 @@ def write_minimal_ass(
     beats: list[dict[str, Any]],
     accent_hex: str,
     climax_words: set[str],
-    y_pos: int = 1180,
-    font_name: str = "Poppins ExtraBold",
-    font_size: int = 82,
+    y_pos: int = 1230,
+    font_name: str = "Poppins",
+    font_size: int = 84,
 ) -> Path:
+    """Write prominent Poppins Bold captions with crisp dark outline + drop shadow for bright backgrounds."""
     norm_climax = {w.strip().lower().strip(".,!?;:\"'") for w in climax_words if w.strip()}
     accent_ass = hex_to_ass_bgr(accent_hex)
 
-    # Crisp dark outline (4.0px) + strong soft drop shadow (4.5px) guarantees legibility even on pure white clothing
+    # BorderStyle=1, Bold=-1 (Poppins Bold), Outline=3.5 pure black, Shadow=4 deep dark shadow
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -221,7 +308,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: MinimalSub,{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H10000000,&H55000000,-1,0,0,0,100,100,-1,0,1,4.0,4.5,5,80,80,0,1
+Style: MinimalSub,{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H18000000,&H90000000,-1,0,0,0,100,100,-1,0,1,3.5,4,5,80,80,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -234,10 +321,36 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         color_tag = f"\\c{accent_ass}" if is_climax else ""
         text = b["text"].replace("{", "(").replace("}", ")")
         lines.append(
-            f"Dialogue: 0,{start_s},{end_s},MinimalSub,,0,0,0,,{{\\an5\\pos(540,{y_pos})\\blur0.8{color_tag}}}{text}\n"
+            f"Dialogue: 0,{start_s},{end_s},MinimalSub,,0,0,0,,{{\\an5\\pos(540,{y_pos})\\blur0.6{color_tag}}}{text}\n"
         )
     out_path.write_text("".join(lines), encoding="utf-8")
     return out_path
+
+
+def build_window_filter(src_w: int, src_h: int, fps_str: str, fit_window: bool, crop_y_frac: float = 0.50) -> str:
+    """Build aspect-ratio-preserving FFmpeg video placement matching the 1080x785 window at y=705."""
+    if not fit_window:
+        return "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black[base]"
+
+    # Scale preserving original aspect ratio so the footage covers 1080x785 cleanly, then crop without distortion
+    if src_w >= src_h:
+        # Landscape / square input -> scale height/width to cover 1080x785 and center-crop
+        vid_chain = (
+            f"[0:v]scale={WIN_W}:{WIN_H}:force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={WIN_W}:{WIN_H}:(iw-{WIN_W})/2:(ih-{WIN_H})*{crop_y_frac:.3f}[win]"
+        )
+    else:
+        # Vertical input -> scale width to 1080 preserving exact aspect ratio, then crop 1080x785 vertically
+        vid_chain = (
+            f"[0:v]scale={WIN_W}:-2:flags=lanczos,"
+            f"crop={WIN_W}:{WIN_H}:0:max(0\\,min(ih-{WIN_H}\\,(ih-{WIN_H})*{crop_y_frac:.3f}))[win]"
+        )
+
+    return (
+        f"color=c=black:s={CANVAS_W}x{CANVAS_H}:r={fps_str}[bg];"
+        f"{vid_chain};"
+        f"[bg][win]overlay=0:{WIN_Y}:shortest=1[base]"
+    )
 
 
 def transcribe_words(video_path: Path, model_size: str = "small") -> list[dict[str, Any]]:
@@ -253,8 +366,8 @@ def transcribe_words(video_path: Path, model_size: str = "small") -> list[dict[s
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Apply editorial branding & minimal subtitles without altering edits/audio.")
-    parser.add_argument("--input", required=True, help="Path to user-edited 1080x1920 video.")
+    parser = argparse.ArgumentParser(description="Apply editorial branding & prominent Poppins Bold subtitles without altering edits/audio.")
+    parser.add_argument("--input", required=True, help="Path to user-edited video.")
     parser.add_argument("--output", required=True, help="Output MP4 path.")
     parser.add_argument("--brand", default="legacy", help="Brand profile ID in local_brand.json.")
     parser.add_argument("--headline", required=True, help="Exact onscreen headline text (use \\n for 2nd line).")
@@ -262,15 +375,19 @@ def main() -> int:
     parser.add_argument("--climax-words", default="", help="Comma-separated spoken words to tint with brand accent.")
     parser.add_argument("--words-json", default="", help="Optional pre-transcribed word-level JSON path.")
     parser.add_argument("--whisper-model", default="small", help="faster-whisper model size if transcribing.")
-    parser.add_argument("--y-profile", type=int, default=355, help="Top Y coordinate of profile header.")
-    parser.add_argument("--y-head", type=int, default=468, help="Top Y coordinate of headline.")
-    parser.add_argument("--y-sub", type=int, default=1180, help="Center Y coordinate of spoken subtitles.")
+    parser.add_argument("--y-profile", type=int, default=330, help="Top Y coordinate of profile header.")
+    parser.add_argument("--y-head", type=int, default=450, help="Top Y coordinate of headline.")
+    parser.add_argument("--y-sub", type=int, default=1230, help="Center Y coordinate of spoken subtitles.")
+    parser.add_argument("--sub-size", type=int, default=84, help="Poppins Bold subtitle font size.")
+    parser.add_argument("--crop-y", type=float, default=0.50, help="Vertical crop anchor (0.0=top, 0.5=center, 1.0=bottom) when fitting into 1080x785 window.")
+    parser.add_argument("--no-fit-window", action="store_true", help="Skip 1080x785 window placement and keep input canvas as-is.")
     args = parser.parse_args()
 
     in_path = Path(args.input).resolve()
     out_path = Path(args.output).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    src_w, src_h, src_fps = probe_video_info(in_path)
     brand = resolve_brand(SKILL_ROOT, args.brand)
     accent = brand["accent_color"]
     handle = brand["handle"]
@@ -309,15 +426,17 @@ def main() -> int:
             accent_hex=accent,
             climax_words=climax_words,
             y_pos=args.y_sub,
+            font_name="Poppins",
+            font_size=args.sub_size,
         )
         ass_escaped = str(ass_file).replace("\\", "/").replace(":", "\\:")
-        fonts_dir = _LOCAL_APPDATA / "Microsoft" / "Windows" / "Fonts"
-        if fonts_dir.exists():
-            fonts_escaped = str(fonts_dir).replace("\\", "/").replace(":", "\\:")
-            ass_filter = f"ass='{ass_escaped}':fontsdir='{fonts_escaped}'"
-        else:
-            ass_filter = f"ass='{ass_escaped}'"
-        filter_complex = f"[0:v][1:v]overlay=0:0:shortest=1[ov];[ov]{ass_filter}[vout]"
+        fonts_escaped = str(ASSETS_FONTS).replace("\\", "/").replace(":", "\\:")
+        win_filter = build_window_filter(src_w, src_h, src_fps, fit_window=not args.no_fit_window, crop_y_frac=args.crop_y)
+        filter_complex = (
+            f"{win_filter};"
+            f"[base][1:v]overlay=0:0:shortest=1[ov];"
+            f"[ov]ass='{ass_escaped}':fontsdir='{fonts_escaped}'[vout]"
+        )
 
         cmd = [
             "ffmpeg", "-y",

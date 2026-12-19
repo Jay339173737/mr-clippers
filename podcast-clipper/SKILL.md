@@ -178,8 +178,8 @@ When the user provides **already-edited clips** (cuts, B-roll, music/audio, tran
   > *"Do you want me to create the on-screen hook captions, or will you provide your own?"*
   - If the user says create them, generate hooks matching the dialogue and brand; if the user provides hooks, use their **exact wording**. Spoken subtitles can be handled automatically.
 - **Allowed Scope ONLY:**
-  1. Synchronized subtitles (`build_kinetic_stacks.py` + `render_text_stack.py`).
-  2. Approved on-screen hook captions.
+  1. Synchronized subtitles (`apply_editorial_overlay.py` for editorial minimal `Poppins Bold` `84px` captions + `1080×785` window at `y=705` + clean circular avatar & white-free verified badge, or `build_kinetic_stacks.py` + `render_text_stack.py` when kinetic stacks are requested).
+  2. Approved on-screen hook captions (`60px` `Poppins SemiBold` sentence-case, left-aligned at `x=108, y=450` with brand accent keywords).
   3. Existing brand identity (`--brand <selected-brand-id>` header/handle/canvas).
   4. Consistent typography, caption positioning, and clean text animations.
 - **Strict Restrictions (Zero Extra Edits):**
