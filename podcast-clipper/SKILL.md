@@ -171,6 +171,25 @@ When a campaign brief is provided, extract and lock in a **Campaign Compliance C
 
 Do **NOT** start cutting, extracting, or rendering until the user answers which option they want.
 
+### Stage 0E — Strict Editing Scope: Captions & Branding Only (User-Edited Clips)
+When the user provides **already-edited clips** (cuts, B-roll, music/audio, transitions, and creative direction are already done by the user):
+- **Core Rule:** `THE USER HANDLES THE VIDEO EDITING. YOU ONLY HANDLE CAPTIONS, SUBTITLES, AND BRANDING.`
+- **Mandatory Question Before Editing:**
+  > *"Do you want me to create the on-screen hook captions, or will you provide your own?"*
+  - If the user says create them, generate hooks matching the dialogue and brand; if the user provides hooks, use their **exact wording**. Spoken subtitles can be handled automatically.
+- **Allowed Scope ONLY:**
+  1. Synchronized subtitles (`build_kinetic_stacks.py` + `render_text_stack.py`).
+  2. Approved on-screen hook captions.
+  3. Existing brand identity (`--brand <selected-brand-id>` header/handle/canvas).
+  4. Consistent typography, caption positioning, and clean text animations.
+- **Strict Restrictions (Zero Extra Edits):**
+  - Do **NOT** add or search B-roll.
+  - Do **NOT** add music or sound effects (`--no-music`, `--no-sub-breaths`, and remux the original audio stream untouched via `-map 0:v:0 -map 1:a:0 -c:v copy -c:a copy`).
+  - Do **NOT** change video cuts or timing.
+  - Do **NOT** add camera angles, tracking, or AI reframing — use **`--camera-mode locked --crop-x 0.50`** (never `multi_cam`, `punch_cuts`, `slow_push`, or `track_face` unless the user explicitly asks).
+  - Do **NOT** add transitions, film grade, grain/dust, or extra visual effects (`--no-grade --no-texture` on `render_text_stack.py`).
+  - If any change outside captions, subtitles, and branding seems necessary, **ask the user first**.
+
 ---
 
 ## Stage 1: Live Trend & Niche Audit
