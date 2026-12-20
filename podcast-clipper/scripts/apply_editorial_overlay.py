@@ -1,28 +1,34 @@
 #!/usr/bin/env python3
-"""Apply non-destructive editorial branding & prominent Poppins Bold subtitles onto a user-edited Short.
+"""Apply non-destructive Tweet-Card branding & Coolvetica Rg dual-speaker subtitles onto a user-edited Short.
 
-Preserves 100% of the source video's cuts, B-roll, timing, music, and SFX (`-c:a copy`).
-Approved Editorial Profile + Dark-Mode Vermilion (#E5484D) Spec:
-  - Clean circular profile avatar (84x84, square center-cropped, zero distortion) + @handle + white-free verified badge
-  - Static 2-line left-aligned Poppins SemiBold sentence-case headline (x=108, y=468) with #E5484D keywords
-  - Video fitted cleanly into a 1080x785 window at (0, 705) on pure #000000 canvas (zero stretching/distortion)
-  - Prominent centered 1-2 word lowercase Poppins Bold (70px) subtitles with crisp dark outline + shadow for high contrast
+Preserves 100% of the source video's cuts, B-roll, timing, FPS, music, and SFX (`-c:a copy`).
+Approved Tweet-Card + Coolvetica Rg Format (1080x1920):
+  - Pure #000000 canvas
+  - Circular 148x148 avatar at (80, 249) — 1:1 center-cropped, 4x supersampled anti-aliased circle
+  - Display name (`Roboto Bold 52px`, #FFFFFF) at x=256, cap-top y=279
+  - Vector 8-lobe scalloped blue verified badge (52x52, #41B0FB, crisp white checkmark, zero white box)
+  - Handle (`Roboto Regular 38px`, #A5A5A5) at x=256, top y=341
+  - Right-side menu dots `...` (11px dia., 26px spacing, #A1A1A1) at centroids (906/932/958, 303)
+  - 2-line post body (`Poppins Regular 38px`, #FFFFFF body, #72AEDB `#Hashtag`) at x=91, y=457/515
+  - Video window: 1080x863 (5:4 aspect ratio) at y=613..1476, preserving original aspect ratio
+  - Spoken captions: `Coolvetica Rg.otf` (`Coolvetica`, 75px, 0px tracking), centered at x=540, visual center y=1177
+    (baseline ~1202), natural sentence case + full punctuation, 1-3 words single-line, 1-frame hard cuts,
+    0px hard stroke + soft black Gaussian drop shadow. Speaker 1 = #FFFFFF, Speaker 2 = #FFFF00.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import tempfile
-from collections import deque
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
@@ -37,21 +43,34 @@ DEFAULT_AVATAR = (
     / "Resources"
     / "c000e74334afaf146e9c9ca5656e666d.jpg"
 )
-DEFAULT_BADGE = (
-    _LOCAL_APPDATA
-    / "CapCut"
-    / "User Data"
-    / "Presets"
-    / "Combination"
-    / "Resources"
-    / "ab984babbeffb9ebe0e608d461f6734a.jpg"
-)
 
+# Exact measured 1080x1920 layout constants
 CANVAS_W = 1080
 CANVAS_H = 1920
-WIN_W = 1080
-WIN_H = 785
-WIN_Y = 705
+
+AVATAR_X, AVATAR_Y, AVATAR_D = 80, 249, 148
+NAME_X, NAME_CAP_TOP_Y, NAME_FONT_SIZE = 256, 279, 52
+BADGE_GAP, BADGE_D = 25, 52
+BADGE_BLUE = (65, 176, 251)        # #41B0FB
+HANDLE_X, HANDLE_TOP_Y, HANDLE_FONT_SIZE = 256, 341, 38
+HANDLE_COLOR = (165, 165, 165)     # #A5A5A5
+DOT_CY, DOT_D = 303, 11
+DOT_CENTERS_X = (906, 932, 958)
+DOT_COLOR = (161, 161, 161)        # #A1A1A1
+
+BODY_X = 91
+BODY_L1_TOP_Y, BODY_L2_TOP_Y = 457, 515
+BODY_FONT_SIZE = 38
+BODY_WHITE = "#FFFFFF"
+DEFAULT_HASHTAG_HEX = "#72AEDB"
+
+WIN_W, WIN_H, WIN_Y = 1080, 863, 613
+
+CAP_FONT_NAME = "Coolvetica"
+CAP_FONT_SIZE = 75
+CAP_CENTER_Y = 1177
+CAP_WHITE_HEX = "#FFFFFF"
+CAP_YELLOW_HEX = "#FFFF00"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brand_profiles import resolve_brand  # noqa: E402
@@ -63,6 +82,34 @@ def find_font(candidates: list[str]) -> Path:
         if p.exists():
             return p
     raise FileNotFoundError(f"None of the candidate fonts exist: {candidates}")
+
+
+def load_roboto_bold(size: int) -> ImageFont.FreeTypeFont:
+    var_path = ASSETS_FONTS / "Roboto[wdth,wght].ttf"
+    if var_path.exists():
+        f = ImageFont.truetype(str(var_path), size)
+        try:
+            f.set_variation_by_axes([700, 100])
+        except Exception:
+            pass
+        return f
+    p = find_font([
+        str(ASSETS_FONTS / "Inter-SemiBold.ttf"),
+        str(ASSETS_FONTS / "Poppins-Bold.ttf"),
+        r"C:\Windows\Fonts\segoeuib.ttf",
+        r"C:\Windows\Fonts\arialbd.ttf",
+    ])
+    return ImageFont.truetype(str(p), size)
+
+
+def hex_to_rgb(hex_color: str, fallback: tuple[int, int, int] = BADGE_BLUE) -> tuple[int, int, int]:
+    h = hex_color.strip().lstrip("#")
+    if len(h) != 6:
+        return fallback
+    try:
+        return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    except ValueError:
+        return fallback
 
 
 def hex_to_ass_bgr(hex_color: str) -> str:
@@ -98,163 +145,165 @@ def probe_video_info(video_path: Path) -> tuple[int, int, str]:
     return int(w_s), int(h_s), (fps_s.strip() or "30")
 
 
-def load_circular_avatar(path: Path, size: int = 84) -> Image.Image | None:
-    """Center-crop to 1:1 square first (zero stretching), then apply 4x supersampled anti-aliased circular mask."""
-    if not path.exists():
+def load_circular_avatar(path: Path, diameter: int = AVATAR_D) -> Image.Image | None:
+    """1:1 square center-crop + 4x supersampled anti-aliased circular mask (zero distortion)."""
+    if not path or not path.exists():
         return None
-    av = Image.open(path).convert("RGBA")
-    w, h = av.size
-    side = min(w, h)
-    # Trim 2% inset to eliminate any JPEG border artifacts while keeping 1:1 aspect ratio
-    crop_side = max(1, int(round(side * 0.96)))
-    left = (w - crop_side) // 2
-    top = (h - crop_side) // 2
-    av = av.crop((left, top, left + crop_side, top + crop_side))
+    src = Image.open(path).convert("RGB")
+    sw, sh = src.size
+    side = min(sw, sh)
+    # Trim slight edge margin while preserving 1:1 aspect ratio
+    crop_side = max(1, int(round(side * 0.90)))
+    cx = sw // 2
+    cy = int(round(sh * 0.46))
+    x0 = max(0, min(sw - crop_side, cx - crop_side // 2))
+    y0 = max(0, min(sh - crop_side, cy - crop_side // 2))
+    crop = src.crop((x0, y0, x0 + crop_side, y0 + crop_side))
 
-    ss = size * 4
-    av_hi = av.resize((ss, ss), Image.Resampling.LANCZOS)
-    mask_hi = Image.new("L", (ss, ss), 0)
-    ImageDraw.Draw(mask_hi).ellipse((2, 2, ss - 3, ss - 3), fill=255)
-    out_hi = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
-    out_hi.paste(av_hi, (0, 0), mask_hi)
-    return out_hi.resize((size, size), Image.Resampling.LANCZOS)
-
-
-def load_clean_badge(path: Path, size: int = 32) -> Image.Image | None:
-    """Strip white or black outer square background via border flood-fill, preserving the interior checkmark."""
-    if not path.exists():
-        return None
-    work_sz = 256
-    im = Image.open(path).convert("RGBA").resize((work_sz, work_sz), Image.Resampling.LANCZOS)
-    arr = np.array(im)
-    rgb = arr[:, :, :3].astype(np.int16)
-
-    # Detect whether corners are light (white JPEG bg) or dark (black bg)
-    corner_lum = int(rgb[2, 2].mean())
-    if corner_lum > 180:
-        is_bg = (rgb[:, :, 0] > 215) & (rgb[:, :, 1] > 215) & (rgb[:, :, 2] > 215)
-    else:
-        is_bg = (rgb[:, :, 0] < 35) & (rgb[:, :, 1] < 35) & (rgb[:, :, 2] < 35)
-
-    h, w = is_bg.shape
-    visited = np.zeros((h, w), dtype=bool)
-    q: deque[tuple[int, int]] = deque()
-    for x in range(w):
-        if is_bg[0, x]:
-            visited[0, x] = True
-            q.append((0, x))
-        if is_bg[h - 1, x]:
-            visited[h - 1, x] = True
-            q.append((h - 1, x))
-    for y in range(h):
-        if is_bg[y, 0] and not visited[y, 0]:
-            visited[y, 0] = True
-            q.append((y, 0))
-        if is_bg[y, w - 1] and not visited[y, w - 1]:
-            visited[y, w - 1] = True
-            q.append((y, w - 1))
-
-    while q:
-        cy, cx = q.popleft()
-        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
-            if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and is_bg[ny, nx]:
-                visited[ny, nx] = True
-                q.append((ny, nx))
-
-    arr[visited, 3] = 0
-
-    # Trim tight bounding box of the visible badge + slight circular anti-alias shave (removes 1px white fringe)
-    ys, xs = np.where(arr[:, :, 3] > 20)
-    if len(ys) == 0:
-        return None
-    crop = Image.fromarray(arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
-    cw, ch = crop.size
-    mask = Image.new("L", (cw, ch), 0)
-    inset = max(2, int(round(min(cw, ch) * 0.025)))
-    ImageDraw.Draw(mask).ellipse((inset, inset, cw - 1 - inset, ch - 1 - inset), fill=255)
-    clean = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
-    clean.paste(crop, (0, 0), mask)
-    return clean.resize((size, size), Image.Resampling.LANCZOS)
+    ss = 4
+    big = diameter * ss
+    crop_big = crop.resize((big, big), Image.Resampling.LANCZOS)
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, big - 1, big - 1), fill=255)
+    rgba = crop_big.convert("RGBA")
+    rgba.putalpha(mask)
+    return rgba.resize((diameter, diameter), Image.Resampling.LANCZOS)
 
 
-def render_top_overlay_png(
+def make_verified_badge(
+    diameter: int = BADGE_D,
+    color_rgb: tuple[int, int, int] = BADGE_BLUE,
+    lobes: int = 8,
+) -> Image.Image:
+    """8x supersampled vector 8-lobe scalloped verified seal with rounded white checkmark (zero white box)."""
+    ss = 8
+    size = diameter * ss
+    cx = cy = size / 2.0
+    max_r = size * 0.49
+    amp = size * 0.044
+    base_r = max_r - amp
+    pts = []
+    for i in range(360):
+        ang = 2.0 * math.pi * i / 360.0
+        r = base_r + amp * math.cos(lobes * ang)
+        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.polygon(pts, fill=(*color_rgb, 255))
+
+    p1 = (size * 0.305, size * 0.515)
+    p2 = (size * 0.435, size * 0.640)
+    p3 = (size * 0.700, size * 0.370)
+    sw = int(round(size * 0.088))
+    d.line([p1, p2, p3], fill=(255, 255, 255, 255), width=sw, joint="curve")
+    r_cap = sw / 2.0
+    for px, py in (p1, p2, p3):
+        d.ellipse((px - r_cap, py - r_cap, px + r_cap, py + r_cap), fill=(255, 255, 255, 255))
+
+    return img.resize((diameter, diameter), Image.Resampling.LANCZOS)
+
+
+def draw_menu_dots(canvas: Image.Image) -> None:
+    """4x supersampled anti-aliased horizontal '...' menu dots."""
+    ss = 4
+    w_pad, h_pad = 120 * ss, 40 * ss
+    overlay = Image.new("RGBA", (w_pad, h_pad), (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    ox = DOT_CENTERS_X[0] - 20
+    oy = DOT_CY - 20
+    r = (DOT_D / 2.0) * ss
+    for cx in DOT_CENTERS_X:
+        lx = (cx - ox) * ss
+        ly = (DOT_CY - oy) * ss
+        d.ellipse((lx - r, ly - r, lx + r, ly + r), fill=(*DOT_COLOR, 255))
+    small = overlay.resize((120, 40), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(small, (ox, oy))
+
+
+def render_tweetcard_overlay_png(
     out_path: Path,
     headline_lines: list[str],
     highlight_words: set[str],
+    display_name: str,
     handle: str,
-    accent_hex: str,
+    badge_hex: str = "#41B0FB",
+    hashtag_hex: str = DEFAULT_HASHTAG_HEX,
     avatar_path: Path | None = None,
-    badge_path: Path | None = None,
+    show_badge: bool = True,
     width: int = CANVAS_W,
     height: int = CANVAS_H,
-    x_left: int = 108,
-    y_profile: int = 330,
-    y_head: int = 450,
-    head_size: int = 60,
-    line_step: int = 78,
 ) -> Path:
-    head_font_path = find_font([
-        str(ASSETS_FONTS / "YDGothic 160 Pro.ttf"),
-        r"%LOCALAPPDATA%\Microsoft\Windows\Fonts\Poppins-SemiBold.ttf",
-        str(ASSETS_FONTS / "Poppins-Bold.ttf"),
-        r"C:\Windows\Fonts\Poppins-SemiBold.ttf",
-        r"C:\Windows\Fonts\segoeuib.ttf",
-        r"C:\Windows\Fonts\arialbd.ttf",
-    ])
-    handle_font_path = find_font([
-        str(ASSETS_FONTS / "TikTokSans-SemiBold.ttf"),
-        str(ASSETS_FONTS / "Inter-SemiBold.ttf"),
-        r"%LOCALAPPDATA%\Microsoft\Windows\Fonts\Poppins-SemiBold.ttf",
-        r"C:\Windows\Fonts\segoeuib.ttf",
-    ])
-
-    f_head = ImageFont.truetype(str(head_font_path), head_size)
-    f_handle = ImageFont.truetype(str(handle_font_path), 34)
-
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
 
-    # Profile header row: 84x84 circular avatar + vertically centered @handle + white-free verified badge
-    cur_x = x_left
-    av_size = 84
-    center_y = y_profile + av_size // 2
-
-    av_img = load_circular_avatar(avatar_path, size=av_size) if avatar_path else None
+    # 1. Circular avatar (148x148 @ 80, 249)
+    av_img = load_circular_avatar(avatar_path, diameter=AVATAR_D) if avatar_path else None
     if av_img is not None:
-        canvas.alpha_composite(av_img, (cur_x, y_profile))
-        cur_x += av_size + 20
+        canvas.alpha_composite(av_img, (AVATAR_X, AVATAR_Y))
 
-    if handle:
-        hb = draw.textbbox((0, 0), handle, font=f_handle)
-        th = hb[3] - hb[1]
-        ty = center_y - th // 2 - hb[1]
-        draw.text((cur_x, ty), handle, font=f_handle, fill="#FFFFFF")
-        cur_x += (hb[2] - hb[0]) + 10
+    # 2. Display name (Roboto Bold 52px @ x=256, cap-top y=279)
+    f_name = load_roboto_bold(NAME_FONT_SIZE)
+    cap_ref = draw.textbbox((0, 0), "T", font=f_name)
+    name_draw_y = NAME_CAP_TOP_Y - cap_ref[1]
+    draw.text((NAME_X, name_draw_y), display_name, font=f_name, fill=BODY_WHITE)
+    nb_raw = draw.textbbox((0, 0), display_name, font=f_name)
+    name_right_x = NAME_X + (nb_raw[2] - nb_raw[0])
 
-    bd_size = 32
-    bd_img = load_clean_badge(badge_path, size=bd_size) if badge_path else None
-    if bd_img is not None:
-        canvas.alpha_composite(bd_img, (cur_x, center_y - bd_size // 2))
+    # 3. Vector 8-lobe scalloped blue verified badge (optically centered at y=303)
+    if show_badge:
+        badge_img = make_verified_badge(BADGE_D, hex_to_rgb(badge_hex, BADGE_BLUE), lobes=8)
+        canvas.alpha_composite(badge_img, (name_right_x + BADGE_GAP, DOT_CY - BADGE_D // 2))
 
+    # 4. @handle (Roboto Regular 38px @ x=256, top y=341, #A5A5A5)
+    handle_font_p = find_font([
+        str(ASSETS_FONTS / "Roboto-Regular.ttf"),
+        str(ASSETS_FONTS / "Inter-Medium.ttf"),
+        r"C:\Windows\Fonts\segoeui.ttf",
+        r"C:\Windows\Fonts\arial.ttf",
+    ])
+    f_handle = ImageFont.truetype(str(handle_font_p), HANDLE_FONT_SIZE)
+    hb_ref = draw.textbbox((0, 0), "@t", font=f_handle)
+    draw.text((HANDLE_X, HANDLE_TOP_Y - hb_ref[1]), handle, font=f_handle, fill=HANDLE_COLOR)
+
+    # 5. Right-side "..." menu dots
+    draw_menu_dots(canvas)
+
+    # 6. 2-line tweet body (Poppins Regular 38px @ x=91, y=457 / 515)
+    body_font_p = find_font([
+        str(ASSETS_FONTS / "Poppins-Regular.ttf"),
+        r"%LOCALAPPDATA%\Microsoft\Windows\Fonts\Poppins-Regular.ttf",
+        str(ASSETS_FONTS / "Inter-Medium.ttf"),
+        r"C:\Windows\Fonts\segoeui.ttf",
+    ])
+    f_body = ImageFont.truetype(str(body_font_p), BODY_FONT_SIZE)
     norm_hl = {w.strip().lower().strip(".,!?;:\"'") for w in highlight_words if w.strip()}
 
-    for line_idx, line in enumerate(headline_lines[:2]):
-        y = y_head + line_idx * line_step
-        lx = x_left
+    line_ys = [BODY_L1_TOP_Y, BODY_L2_TOP_Y]
+    ref_chars = ["W", "t"]
+    for idx, line in enumerate(headline_lines[:2]):
+        ref_bb = draw.textbbox((0, 0), ref_chars[idx], font=f_body)
+        ly = line_ys[idx] - ref_bb[1]
+        lx = float(BODY_X)
         tokens = re.findall(r"\S+\s*", line)
         for tok in tokens:
-            clean = tok.strip().lower().strip(".,!?;:\"'")
-            color = accent_hex if clean in norm_hl else "#FFFFFF"
-            draw.text((lx, y), tok, font=f_head, fill=color)
-            bbox = draw.textbbox((0, 0), tok, font=f_head)
-            lx += bbox[2] - bbox[0]
+            stripped = tok.strip()
+            clean = stripped.lower().strip(".,!?;:\"'")
+            is_tag = stripped.startswith("#")
+            color = hashtag_hex if (is_tag or clean in norm_hl) else BODY_WHITE
+            draw.text((lx, ly), tok, font=f_body, fill=color)
+            lx += draw.textlength(tok, font=f_body)
 
     canvas.save(out_path)
     return out_path
 
 
-def group_words_into_beats(words: list[dict[str, Any]], max_words: int = 2, max_chars: int = 16) -> list[dict[str, Any]]:
-    """Group word timestamps into crisp 1-2 word single-line lowercase beats."""
+def group_words_into_beats(
+    words: list[dict[str, Any]],
+    max_words: int = 3,
+    max_chars: int = 16,
+) -> list[dict[str, Any]]:
+    """Group word timestamps into 1-3 word single-line beats (mean ~2 words), keeping natural casing & punctuation."""
     beats: list[dict[str, Any]] = []
     buf: list[dict[str, Any]] = []
 
@@ -262,12 +311,15 @@ def group_words_into_beats(words: list[dict[str, Any]], max_words: int = 2, max_
         nonlocal buf
         if not buf:
             return
-        text = " ".join(w["word"].strip() for w in buf).strip().lower()
+        text = " ".join(str(w["word"]).strip() for w in buf).strip()
+        speakers = [int(w.get("speaker", 1) or 1) for w in buf]
+        speaker = max(set(speakers), key=speakers.count)
         beats.append({
             "text": text,
             "start": float(buf[0]["start"]),
             "end": float(buf[-1]["end"]),
-            "words": [w["word"].strip().lower().strip(".,!?;:\"'") for w in buf],
+            "speaker": speaker,
+            "words": [str(w["word"]).strip().lower().strip(".,!?;:\"'—-") for w in buf],
         })
         buf = []
 
@@ -275,31 +327,37 @@ def group_words_into_beats(words: list[dict[str, Any]], max_words: int = 2, max_
         token = str(w.get("word") or "").strip()
         if not token:
             continue
-        candidate_len = sum(len(x["word"].strip()) for x in buf) + len(token) + len(buf)
+        spk = int(w.get("speaker", 1) or 1)
+        prev_spk = int(buf[-1].get("speaker", 1) or 1) if buf else spk
+        candidate_len = sum(len(str(x["word"]).strip()) for x in buf) + len(token) + len(buf)
         gap = (float(w["start"]) - float(buf[-1]["end"])) if buf else 0.0
-        if buf and (len(buf) >= max_words or candidate_len > max_chars or gap > 0.35):
+        if buf and (spk != prev_spk or len(buf) >= max_words or candidate_len > max_chars or gap > 0.35):
             flush()
         buf.append(w)
-        if token.endswith((".", "!", "?", ",")):
+        if token.endswith((".", "!", "?", "—")):
+            flush()
+        elif token.endswith(",") and len(buf) >= 2:
             flush()
     flush()
     return beats
 
 
-def write_minimal_ass(
+def write_coolvetica_ass(
     out_path: Path,
     beats: list[dict[str, Any]],
-    accent_hex: str,
-    climax_words: set[str],
-    y_pos: int = 1230,
-    font_name: str = "YDGO16",
-    font_size: int = 84,
+    speaker1_hex: str = CAP_WHITE_HEX,
+    speaker2_hex: str = CAP_YELLOW_HEX,
+    speaker2_words: set[str] | None = None,
+    y_center: int = CAP_CENTER_Y,
+    font_name: str = CAP_FONT_NAME,
+    font_size: int = CAP_FONT_SIZE,
 ) -> Path:
-    """Write prominent YDGothic 100 Pro (160 Pro) captions with crisp dark outline + drop shadow."""
-    norm_climax = {w.strip().lower().strip(".,!?;:\"'") for w in climax_words if w.strip()}
-    accent_ass = hex_to_ass_bgr(accent_hex)
+    """Write Coolvetica Rg dual-speaker ASS captions (0px hard stroke, soft Gaussian black shadow, hard cuts)."""
+    s1_ass = hex_to_ass_bgr(speaker1_hex)
+    s2_ass = hex_to_ass_bgr(speaker2_hex)
+    norm_s2 = {w.strip().lower().strip(".,!?;:\"'—-") for w in (speaker2_words or set()) if w.strip()}
 
-    # BorderStyle=1, Bold=0 (YDGothic 160 Pro is natively bold weight 160), Outline=3.5 black, Shadow=4 deep shadow
+    # Two-layer soft shadow: Layer 0 blurred black halo (0px hard border), Layer 1 crisp glyph fill
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -309,7 +367,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: MinimalSub,{font_name},{font_size},&H00FFFFFF,&H00FFFFFF,&H18000000,&H90000000,0,0,0,0,100,100,-1,0,1,3.5,4,5,80,80,0,1
+Style: CoolvShadow,{font_name},{font_size},&H28000000,&H28000000,&H28000000,&H00000000,0,0,0,0,100,100,0,0,1,3.5,0,5,60,60,0,1
+Style: CoolvFill,{font_name},{font_size},{s1_ass},{s1_ass},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,60,60,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -318,30 +377,30 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for b in beats:
         start_s = format_ass_time(b["start"])
         end_s = format_ass_time(max(b["end"], b["start"] + 0.12))
-        is_climax = any(w in norm_climax for w in b["words"])
-        color_tag = f"\\c{accent_ass}" if is_climax else ""
+        is_s2 = b.get("speaker", 1) == 2 or any(w in norm_s2 for w in b["words"])
+        color_tag = f"\\c{s2_ass}" if is_s2 else f"\\c{s1_ass}"
         text = b["text"].replace("{", "(").replace("}", ")")
         lines.append(
-            f"Dialogue: 0,{start_s},{end_s},MinimalSub,,0,0,0,,{{\\an5\\pos(540,{y_pos})\\blur0.6{color_tag}}}{text}\n"
+            f"Dialogue: 0,{start_s},{end_s},CoolvShadow,,0,0,0,,{{\\an5\\pos(540,{y_center + 2})\\blur7}}{text}\n"
+        )
+        lines.append(
+            f"Dialogue: 1,{start_s},{end_s},CoolvFill,,0,0,0,,{{\\an5\\pos(540,{y_center}){color_tag}}}{text}\n"
         )
     out_path.write_text("".join(lines), encoding="utf-8")
     return out_path
 
 
 def build_window_filter(src_w: int, src_h: int, fps_str: str, fit_window: bool, crop_y_frac: float = 0.50) -> str:
-    """Build aspect-ratio-preserving FFmpeg video placement matching the 1080x785 window at y=705."""
+    """Place video inside exact 1080x863 (5:4) window at y=613 preserving aspect ratio (zero distortion)."""
     if not fit_window:
         return "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black[base]"
 
-    # Scale preserving original aspect ratio so the footage covers 1080x785 cleanly, then crop without distortion
     if src_w >= src_h:
-        # Landscape / square input -> scale height/width to cover 1080x785 and center-crop
         vid_chain = (
             f"[0:v]scale={WIN_W}:{WIN_H}:force_original_aspect_ratio=increase:flags=lanczos,"
             f"crop={WIN_W}:{WIN_H}:(iw-{WIN_W})/2:(ih-{WIN_H})*{crop_y_frac:.3f}[win]"
         )
     else:
-        # Vertical input -> scale width to 1080 preserving exact aspect ratio, then crop 1080x785 vertically
         vid_chain = (
             f"[0:v]scale={WIN_W}:-2:flags=lanczos,"
             f"crop={WIN_W}:{WIN_H}:0:max(0\\,min(ih-{WIN_H}\\,(ih-{WIN_H})*{crop_y_frac:.3f}))[win]"
@@ -362,26 +421,26 @@ def transcribe_words(video_path: Path, model_size: str = "small") -> list[dict[s
     words: list[dict[str, Any]] = []
     for seg in segments:
         for w in (seg.words or []):
-            words.append({"word": w.word, "start": float(w.start), "end": float(w.end)})
+            words.append({"word": w.word, "start": float(w.start), "end": float(w.end), "speaker": 1})
     return words
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Apply editorial branding & prominent Poppins Bold subtitles without altering edits/audio.")
+    parser = argparse.ArgumentParser(
+        description="Apply Tweet-Card branding & Coolvetica Rg dual-speaker subtitles without altering edits/audio."
+    )
     parser.add_argument("--input", required=True, help="Path to user-edited video.")
     parser.add_argument("--output", required=True, help="Output MP4 path.")
     parser.add_argument("--brand", default="legacy", help="Brand profile ID in local_brand.json.")
-    parser.add_argument("--headline", required=True, help="Exact onscreen headline text (use \\n for 2nd line).")
-    parser.add_argument("--highlight-words", default="", help="Comma-separated headline words to tint with brand accent.")
-    parser.add_argument("--climax-words", default="", help="Comma-separated spoken words to tint with brand accent.")
-    parser.add_argument("--words-json", default="", help="Optional pre-transcribed word-level JSON path.")
+    parser.add_argument("--headline", required=True, help="Exact 2-line post body text (use \\n for line 2; #hashtags auto-tinted).")
+    parser.add_argument("--highlight-words", default="", help="Optional comma-separated extra body words to tint hashtag blue.")
+    parser.add_argument("--speaker2-words", default="", help="Optional comma-separated words to tint yellow (#FFFF00).")
+    parser.add_argument("--words-json", default="", help="Optional pre-transcribed word JSON (supports per-word 'speaker': 1|2).")
     parser.add_argument("--whisper-model", default="small", help="faster-whisper model size if transcribing.")
-    parser.add_argument("--y-profile", type=int, default=330, help="Top Y coordinate of profile header.")
-    parser.add_argument("--y-head", type=int, default=450, help="Top Y coordinate of headline.")
-    parser.add_argument("--y-sub", type=int, default=1230, help="Center Y coordinate of spoken subtitles.")
-    parser.add_argument("--sub-size", type=int, default=84, help="Poppins Bold subtitle font size.")
-    parser.add_argument("--crop-y", type=float, default=0.50, help="Vertical crop anchor (0.0=top, 0.5=center, 1.0=bottom) when fitting into 1080x785 window.")
-    parser.add_argument("--no-fit-window", action="store_true", help="Skip 1080x785 window placement and keep input canvas as-is.")
+    parser.add_argument("--y-sub", type=int, default=CAP_CENTER_Y, help="Vertical center Y of Coolvetica captions.")
+    parser.add_argument("--sub-size", type=int, default=CAP_FONT_SIZE, help="Coolvetica font size at 1080x1920.")
+    parser.add_argument("--crop-y", type=float, default=0.50, help="Vertical crop anchor (0.0=top, 0.5=center, 1.0=bottom) for 1080x863 window.")
+    parser.add_argument("--no-fit-window", action="store_true", help="Skip 1080x863 window placement and keep input canvas as-is.")
     args = parser.parse_args()
 
     in_path = Path(args.input).resolve()
@@ -390,15 +449,16 @@ def main() -> int:
 
     src_w, src_h, src_fps = probe_video_info(in_path)
     brand = resolve_brand(SKILL_ROOT, args.brand)
-    accent = brand["accent_color"]
+    display_name = brand.get("display_name") or brand["handle"].lstrip("@")
     handle = brand["handle"]
+    badge_hex = brand.get("accent_color") or "#41B0FB"
+    hashtag_hex = brand.get("hashtag_color") or DEFAULT_HASHTAG_HEX
     avatar_p = Path(brand["avatar"]).resolve() if brand.get("avatar") else DEFAULT_AVATAR
-    badge_raw = brand.get("badge", "").strip()
-    badge_p = None if badge_raw.lower() == "none" else (Path(badge_raw).resolve() if badge_raw else DEFAULT_BADGE)
+    show_badge = brand.get("badge", "").strip().lower() != "none"
 
     headline_lines = [ln.strip() for ln in args.headline.replace("\\n", "\n").splitlines() if ln.strip()]
     hl_words = {w.strip() for w in args.highlight_words.split(",") if w.strip()}
-    climax_words = {w.strip() for w in args.climax_words.split(",") if w.strip()}
+    s2_words = {w.strip() for w in args.speaker2_words.split(",") if w.strip()}
 
     if args.words_json:
         raw = json.loads(Path(args.words_json).read_text(encoding="utf-8"))
@@ -406,28 +466,29 @@ def main() -> int:
     else:
         words = transcribe_words(in_path, model_size=args.whisper_model)
 
-    beats = group_words_into_beats(words, max_words=2, max_chars=16)
+    beats = group_words_into_beats(words, max_words=3, max_chars=16)
 
-    with tempfile.TemporaryDirectory(prefix="editorial_overlay_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="tweetcard_overlay_") as tmp:
         tmp_dir = Path(tmp)
-        overlay_png = render_top_overlay_png(
-            tmp_dir / "top_overlay.png",
+        overlay_png = render_tweetcard_overlay_png(
+            tmp_dir / "tweetcard_overlay.png",
             headline_lines=headline_lines,
             highlight_words=hl_words,
+            display_name=display_name,
             handle=handle,
-            accent_hex=accent,
+            badge_hex=badge_hex,
+            hashtag_hex=hashtag_hex,
             avatar_path=avatar_p,
-            badge_path=badge_p,
-            y_profile=args.y_profile,
-            y_head=args.y_head,
+            show_badge=show_badge,
         )
-        ass_file = write_minimal_ass(
+        ass_file = write_coolvetica_ass(
             tmp_dir / "subs.ass",
             beats=beats,
-            accent_hex=accent,
-            climax_words=climax_words,
-            y_pos=args.y_sub,
-            font_name="YDGO16",
+            speaker1_hex=CAP_WHITE_HEX,
+            speaker2_hex=CAP_YELLOW_HEX,
+            speaker2_words=s2_words,
+            y_center=args.y_sub,
+            font_name=CAP_FONT_NAME,
             font_size=args.sub_size,
         )
         ass_escaped = str(ass_file).replace("\\", "/").replace(":", "\\:")
@@ -453,7 +514,7 @@ def main() -> int:
         ]
         subprocess.run(cmd, check=True)
 
-    print(f"Rendered editorial overlay cleanly -> {out_path}")
+    print(f"Rendered Tweet-Card overlay cleanly -> {out_path}")
     return 0
 
 
