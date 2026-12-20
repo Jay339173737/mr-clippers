@@ -178,10 +178,10 @@ When the user provides **already-edited clips** (cuts, B-roll, music/audio, tran
   > *"Do you want me to create the on-screen hook captions, or will you provide your own?"*
   - If the user says create them, generate hooks matching the dialogue and brand; if the user provides hooks, use their **exact wording**. Spoken subtitles can be handled automatically.
 - **Allowed Scope ONLY:**
-  1. Synchronized subtitles (`apply_editorial_overlay.py` for editorial minimal `YDGothic 100 Pro` (`YDGothic 160 Pro.ttf`) `84px` captions + `1080×785` window at `y=705` + clean circular avatar & white-free verified badge, or `build_kinetic_stacks.py` + `render_text_stack.py` when kinetic stacks are requested).
-  2. Approved on-screen hook captions (`60px` `YDGothic 100 Pro` sentence-case, left-aligned at `x=108, y=450` with brand accent keywords).
-  3. Existing brand identity (`--brand <selected-brand-id>` header/handle/canvas).
-  4. Consistent typography, caption positioning, and clean text animations.
+  1. Synchronized subtitles (`apply_editorial_overlay.py` for the **Tweet-Card + `Coolvetica Rg.otf` (`75px`) Dual-Speaker** format: pure `#000000` canvas, `148×148` circular avatar, `Roboto Bold 52px` display name, vector 8-lobe `#41B0FB` blue verified badge, `Roboto Regular 38px` `@handle`, `•••` dots, `Poppins Regular 38px` 2-line post body + `#72AEDB` `#Hashtag`, `1080×863` `5:4` video window at `y=613..1476`, and centered `Coolvetica` `75px` sentence-case captions with `0px` hard stroke + soft black shadow in `#FFFFFF` Speaker 1 / `#FFFF00` Speaker 2; or `build_kinetic_stacks.py` + `render_text_stack.py` when kinetic stacks are requested).
+  2. Approved on-screen 2-line tweet body copy (exact wording supplied by user; `#Hashtags` auto-tinted `#72AEDB`).
+  3. Existing brand identity (`--brand <selected-brand-id>` display name/handle/avatar/canvas).
+  4. Consistent typography, caption positioning, and 1-frame hard-cut caption timing.
 - **Strict Restrictions (Zero Extra Edits):**
   - Do **NOT** add or search B-roll.
   - Do **NOT** add music or sound effects (`--no-music`, `--no-sub-breaths`, and remux the original audio stream untouched via `-map 0:v:0 -map 1:a:0 -c:v copy -c:a copy`).
