@@ -30,7 +30,39 @@ End-to-end workflow for turning a raw long-form podcast into high-retention YouT
 5. **Render Clips (or Clone CapCut Drafts)** — Render locked `1080×1920` base MP4s with [render_podcast_clip.py](./scripts/render_podcast_clip.py) then apply clean stacked typography via [render_text_stack.py](./scripts/render_text_stack.py) (or clone into `E:\CAPCUT_DRAFTS\CapCut Drafts\` per [capcut-preset-1204.md](./references/capcut-preset-1204.md)).
 6. **Visual, Framing, Audio & Compliance QA Gate** — Inspect contact sheets via `read_file` to verify clean speaker centering, sharp legible mixed-font text stacks, zero logo leaks, A/V sync, and audio loudness before delivering.
 7. **Generate Viral Portrait Thumbnails (`Topic + Face`, `1080×1920`)** — Generate a dark monochrome + emerald/red rim studio base via `image-generator` referencing [thumbnail_style_ref.jpg](./assets/thumbnail_style_ref.jpg) (zero text/logos) and composite inverted lowercase `Poppins ExtraBold` topic text per clip via [generate_thumbnail.py](./scripts/generate_thumbnail.py).
-8. **Deliver Campaign-Compliant Hook & Post Captions** — After all clips pass Stage 6 QA and Stage 7 thumbnail QA, save `<output-dir>\post_captions.txt` AND print copy-ready Title + Hook Caption + CTA + Required Hashtags + thumbnail link directly in the final chat response.
+8. **Deliver Campaign-Compliant Hook, Post Captions & Pinned Comments** — After all clips pass Stage 6 QA and Stage 7 thumbnail QA, save `<output-dir>\post_captions.txt` AND print copy-ready Title + Hook Caption + CTA + Required Hashtags + Pinned Comment + thumbnail link directly in the final chat response.
+
+---
+
+## Two-Stage Workflow (Strict Override for ALL Brands)
+
+Unless the user explicitly asks for full auto-editing, follow these two stages strictly across **all configured brands** (`@zaptousrey`, `@TheRedGrid`, etc.). **Always state which stage we are currently in** before acting, and **never mix Stage 1 and Stage 2**.
+
+### Stage 1 — Raw Clip Extraction
+When the user sends source videos:
+- Find and extract the best standalone clips (original footage and audio preserved).
+- **Preserve the original creator's onscreen hook text** — do not remove, rewrite, or replace it.
+- Do **NOT** add brand overlays/branding yet.
+- Do **NOT** add new captions or subtitles.
+- Do **NOT** apply SEO yet.
+- Deliver clean, raw, unedited clips for the user to edit.
+
+### Stage 2 — User's Edited Clips
+When the user returns finished, edited clips (cuts, B-roll, music/SFX, structure, editing, and transitions are already done):
+- Do **NOT** re-edit footage or change cuts, B-roll, audio, transitions, or timing.
+- **ONLY** perform:
+  1. Add the selected brand's branding (e.g., Zaptousrey or The Red Grid).
+  2. Apply the approved caption design (using **Poppins Bold** for Zaptousrey).
+  3. Add or adjust onscreen text **only when approved by the user**.
+  4. Prepare SEO: search-friendly title, description, relevant keywords, hashtags, and social media caption.
+
+### Guardrails
+- Always identify the current stage (`Stage 1` or `Stage 2`).
+- Never mix Stage 1 and Stage 2.
+- Never automatically replace the user's hooks with AI-generated hooks.
+- If anything is unclear, ask before changing it.
+- After editing any files, list all modified files.
+- **Do not commit changes automatically.**
 
 ---
 
@@ -47,7 +79,7 @@ When the user says `"clip inbox"`, `"check for new podcasts"`, or drops a folder
    - **Stage 0A Brand Selection (Always Ask First):** Unless `brand=<slug>` was explicitly set in `settings.txt` (default `brand=ask`) or specified in the user's prompt, list the `available_brands` from `scan_inbox.py` / `local_brand.json` (showing each brand's name and handle) and **ask the user which brand to render for** before starting edits.
    - **Stage 0B Compliance Auto-Check:** If a brief file is present, read it and lock in all campaign rules automatically (pause only if the brief mandates a watermark that is missing from the folder). If **no** brief file is present in the folder, ask once (together with Stage 0A): *"No campaign brief found in `<folder>` — is this an organic post, or do you have a brief to attach?"* before rendering.
    - Run **Stages 1–8** automatically using `--brand <selected-brand-id>`, outputting finished Shorts + `thumbnails\clip_0X_thumb.png` + `post_captions.txt` into `E:\Creatives\04_Finished_Exports\Podcast_Shorts\AI_Editor_Ready_to_Post\<output_subdir>\<folder-name>\` (when `output_subdir` is configured on the selected brand, keeping brands cleanly separated) and writing `<inbox-folder>\.done.json` with the rendered clip timestamps (so future *"5 more clips"* requests never repeat timestamps).
-   - Print all Stage 8 copy-ready Titles, Hook Captions, Credits/CTAs, Required Hashtags, and the Ready-to-Post summary block (including the thumbnails) directly in chat.
+   - Print all Stage 8 copy-ready Titles, Hook Captions, Credits/CTAs, Required Hashtags, Pinned Comments, and the Ready-to-Post summary block (including the thumbnails) directly in chat.
 
 ---
 
@@ -59,6 +91,7 @@ When the user provides a **short-form reference clip** alongside its **long-form
 
 1. **Analyze the Reference Clip:**
    - Transcribe the entire reference clip (`word_timestamps=True`) and inspect its frames/audio.
+   - **Preserve the exact original onscreen hook text:** Inspect the opening frame(s) of the reference clip (before any temporary download is deleted) and record its **exact verbatim onscreen hook text** (do not rewrite, paraphrase, replace, or invent an AI hook). If no onscreen hook text is visible, note `None visible`.
    - Identify exact spoken words, speaker/conversation context, beginning and ending dialogue, sentence sequence, and any jump cuts that combine separate parts of the original video.
 2. **Find the Match in the Source Video (Reuse Saved Transcripts):**
    - **Never re-transcribe** a source video if a saved transcript (`transcript.txt`, `transcript.srt`, `*_whisper.json`, or `transcript\transcript_segments.txt`) already exists—load and search it directly.
@@ -81,7 +114,8 @@ When the user provides a **short-form reference clip** alongside its **long-form
 5. **Verify Before Delivering:**
    - Compare the extracted clip against the reference: confirm matching dialogue, clean beginning/ending with no cut-off words or unintended footage, and correct source video. If an exact match cannot be confirmed, report the closest match and explain the uncertainty—**never fabricate a match**.
 6. **Required Output Format (per matched clip):**
-   - **Reference Clip:** `<reference filename>`
+   - **Reference Clip:** `<reference filename or URL>`
+   - **Original Onscreen Hook Text:** `<exact verbatim hook text from the reference clip's opening frame(s), unaltered — or "None visible">`
    - **Source Video:** `<original filename>`
    - **Match Information:**
      - Original start: `HH:MM:SS.mmm`
@@ -96,7 +130,7 @@ When the user provides a **short-form reference clip** alongside its **long-form
 
 When the user provides a **video link** specifically for Reference Clip Matching:
 1. **Download to Temp Folder:** Download the reference video via `--reference-url "<url>"` (using `yt-dlp` into an isolated temporary working folder) without modifying or editing it.
-2. **Match & Extract:** Analyze the downloaded reference, match against the original source video, extract the clean unedited footage, and deliver it.
+2. **Match, Record Hook & Extract:** Analyze the downloaded reference, **record its exact verbatim onscreen hook text from the opening frame(s)** before cleanup, match against the original source video, extract the clean unedited footage, and deliver it with the preserved hook text in the report.
 3. **Delete Temporary Reference After Delivery:** Once the extracted clip is verified and delivered, **delete** the downloaded reference video and any temporary audio/processing files created specifically for reference analysis. **Never** delete original source videos, extracted clips, reusable transcripts, permanent project files, or any files that existed before the task.
 4. **Cleanup Verification:** Confirm that the extracted clip exists, confirm that the temporary reference download has been deleted, and report the cleanup status (`extracted_clips_verified`, `temp_reference_deleted`).
 
@@ -314,7 +348,7 @@ python C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\render_text_
 
 *(Opt-in fallback: if the user explicitly requests standalone ASS invert captions or Garamond wall overlays instead of `text_stack`, run `generate_ass_captions.py --style invert` + `--subtitles` on `render_podcast_clip.py`, then optionally pass through `render_cinematic_editorial.py`.)*
 
-- Always write a matching `<work-dir>\post_captions.txt` containing ready-to-paste captions per clip/platform with all **required hashtags, channel credits, and episode watch-full CTAs** from Stage 0.
+- Always write a matching `<work-dir>\post_captions.txt` containing ready-to-paste captions and pinned comments per clip/platform with all **required hashtags, channel credits, and episode watch-full CTAs** from Stage 0.
 - If the user wants **editable CapCut drafts** instead of (or alongside) rendered MP4s, follow [capcut-preset-1204.md](./references/capcut-preset-1204.md). Never overwrite `1204` or `1202`.
 
 ---
@@ -353,27 +387,28 @@ Run this stage alongside/after Stage 6 QA unless the user explicitly asks to ski
 
 ---
 
-## Stage 8: Post-Render Hook & Post Captions (Mandatory Final Output)
+## Stage 8: Post-Render Hook, Post Captions & Pinned Comments (Mandatory Final Output)
 
 Only run this stage **after** every rendered MP4 passes Stage 6 QA and Stage 7 thumbnail QA.
 
-Cross-check the **Stage 0 Campaign Compliance Checklist** before writing any post caption:
+Cross-check the **Stage 0 Campaign Compliance Checklist** before writing any post caption or pinned comment:
 - **Required hashtags:** Exact spelling and casing from the campaign brief (missing even one required hashtag causes instant payout rejection).
 - **Required credits / mentions:** Host name, podcast/channel name, and guest name as mandated by the brief.
 - **Platform-specific CTAs:** E.g., for YouTube Shorts, explicitly tell viewers where to watch the full episode (channel name); for Instagram/TikTok, match the brief's exact credit & CTA wording.
 - **Engagement-rate booster:** Lead each caption with a punchy **hook caption** (1–2 lines that amplify curiosity without spoiling the punchline) followed by a **1-line comment-trigger question** designed to push likes + comments above campaign minimums (e.g., `≥ 0.8%`).
+- **Pinned Comment (Mandatory for Every Video):** Write a tailored, copy-ready **Pinned Comment** for every single clip—short, natural, and engineered to spark replies/debate around the clip's core takeaway (plus an episode watch-full pointer or CTA when appropriate under the brief).
 
 **Required Output Format (Do BOTH):**
-1. Save all captions to `<output-dir>\post_captions.txt` (and keep each clip's `<work-dir>\clip_0X_story_plan.md` available for review if asked).
-2. **Paste the copy-ready Title, Hook Caption, Credit/CTA, and Required Hashtags for every rendered clip directly inside your final chat response** (in clean copyable blocks) so the user can post immediately without opening extra files.
+1. Save all captions and pinned comments to `<output-dir>\post_captions.txt` (including a `PINNED COMMENT:` block for every clip, and keep each clip's `<work-dir>\clip_0X_story_plan.md` available for review if asked).
+2. **Paste the copy-ready Title, Hook Caption, Credit/CTA, Required Hashtags, and Pinned Comment for every rendered clip directly inside your final chat response** (in clean copyable blocks) so the user can post immediately without opening extra files.
 
-**Pre-Delivery Self-Check:** Confirm every required hashtag, credit, and platform CTA from the Stage 0 brief appears in **every single clip's** caption before sending.
+**Pre-Delivery Self-Check:** Confirm every required hashtag, credit, platform CTA from the Stage 0 brief, and a tailored `PINNED COMMENT` appears in **every single clip's** output before sending.
 
 ---
 
 ## Git & GitHub Versioning (Conventional Commits & Mandatory Change Reporting)
 
-**Core Rule:** `EVERY CHANGE → REVIEW → VERIFY → COMMIT → REPORT`
+**Core Rule:** `EVERY CHANGE → REVIEW → VERIFY → REPORT` *(commit only when explicitly requested)*
 
 This skill folder is tracked inside the `mr-clippers` Git repository (`https://github.com/Jay339173737/mr-clippers`, `main` branch). Every time any project file, skill file, script, configuration, or asset in `podcast-clipper` is modified or created:
 
@@ -381,9 +416,9 @@ This skill folder is tracked inside the `mr-clippers` Git repository (`https://g
    - Review all modified and newly created files (`git status`, `git diff`).
    - Identify exactly what changed and why the change was made.
    - Check for accidental modifications and run relevant verification checks before committing.
-2. **Atomic Git Commits (Conventional Commits):**
-   - Stage **only** the files belonging to one logical change (commit changes 1 by 1; never include unrelated files).
-   - Use clear Conventional Commits messages:
+2. **Never Commit Automatically (Explicit Approval Only):**
+   - **Do NOT commit or push changes automatically.** Always list all modified files after editing and wait for explicit user approval before running `git add`, `git commit`, `git push`, or `sync_github.ps1`.
+   - When the user explicitly asks to commit, stage **only** the files belonging to one logical change (commit changes 1 by 1; never include unrelated files) using Conventional Commits:
      - `feat(<scope>): ...` — new capability, renderer, B-roll engine, or workflow stage
      - `fix(<scope>): ...` — bug fix, framing/caption/audio/path correction
      - `docs(<scope>): ...` — updates to `SKILL.md`, `README.md`, or `references/`
@@ -391,12 +426,12 @@ This skill folder is tracked inside the `mr-clippers` Git repository (`https://g
      - `perf(<scope>): ...` — speed, memory, or token-efficiency improvement
      - `chore(<scope>): ...` — `.gitignore`, tooling, or housekeeping
    - **Never commit** `__pycache__/`, `.pyc`, temporary files, caches, generated junk, rendered episode `.mp4`/`.wav` clips, or sensitive information (`local_brand.json` / private handles).
-   - **Never** overwrite or rewrite existing commit history without permission, ask before any destructive Git operation, and never commit changes requiring approval before approval is granted.
-   - Commit and push atomically (use explicit `git add <files>` + `git commit` + `git push` when separating multiple logical changes 1 by 1; for a single isolated skill change, use `sync_github.ps1`):
+   - **Never** overwrite or rewrite existing commit history without permission, and ask before any destructive Git operation.
+   - Only when explicitly approved, commit and push (for a single isolated skill change, `sync_github.ps1` may be run):
      ```powershell
      powershell -ExecutionPolicy Bypass -File "C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\sync_github.ps1" "feat(scope): short summary of change"
      ```
-3. **Mandatory Change Report (After Every Commit):**
+3. **Mandatory Change Report (After Every Edit or Approved Commit):**
    - **What changed:** List modified/created files and explain each change in plain language.
    - **Commit information:** Commit message, commit hash, and exact files included.
    - **Verification:** Checks performed and whether each passed or failed.
