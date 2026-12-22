@@ -28,7 +28,7 @@ def _normalize_entry(brand_id: str, raw: dict[str, Any], skill_root: Path) -> di
         ap = Path(avatar)
         if not ap.is_absolute():
             avatar = str((skill_root / ap).resolve())
-    if badge and badge.lower() not in {"none", "crimson_anchor", "gold_bar", "x_verified_blue"}:
+    if badge and badge.lower() not in {"none", "crimson_anchor", "gold_bar", "x_verified_blue", "bw_verified"}:
         bp = Path(badge)
         if not bp.is_absolute():
             badge = str((skill_root / bp).resolve())
@@ -44,6 +44,7 @@ def _normalize_entry(brand_id: str, raw: dict[str, Any], skill_root: Path) -> di
         "canvas_color": str(raw.get("canvas_color") or "#000000"),
         "accent_color": str(raw.get("accent_color") or "#F5B82E"),
         "hashtag_color": str(raw.get("hashtag_color") or "#72AEDB"),
+        "caption_accent_color": str(raw.get("caption_accent_color") or "#FFE81F"),
         "hook_style": str(raw.get("hook_style") or "clean"),
         "caption_style": str(raw.get("caption_style") or "default"),
         "thumbnail_grade": str(raw.get("thumbnail_grade") or "bw_emerald_red"),

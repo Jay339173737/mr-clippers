@@ -212,10 +212,11 @@ When the user provides **already-edited clips** (cuts, B-roll, music/audio, tran
   > *"Do you want me to create the on-screen hook captions, or will you provide your own?"*
   - If the user says create them, generate hooks matching the dialogue and brand; if the user provides hooks, use their **exact wording**. Spoken subtitles can be handled automatically.
 - **Allowed Scope ONLY:**
-  1. Synchronized subtitles (`apply_editorial_overlay.py` for the **Tweet-Card + `Coolvetica Rg.otf` (`75px`) Dual-Speaker** format: pure `#000000` canvas, `148×148` circular avatar, `Roboto Bold 52px` display name, vector 8-lobe `#41B0FB` blue verified badge, `Roboto Regular 38px` `@handle`, `•••` dots, `Poppins Regular 38px` 2-line post body + `#72AEDB` `#Hashtag`, `1080×863` `5:4` video window at `y=613..1476`, and centered `Coolvetica` `75px` sentence-case captions with `0px` hard stroke + soft black shadow in `#FFFFFF` Speaker 1 / `#FFFF00` Speaker 2; or `build_kinetic_stacks.py` + `render_text_stack.py` when kinetic stacks are requested).
-  2. Approved on-screen 2-line tweet body copy (exact wording supplied by user; `#Hashtags` auto-tinted `#72AEDB`).
+  1. Synchronized subtitles (`apply_editorial_overlay.py` for the **Mysterious B&W Profile + `dominating_hook` / `dominating_center` + `Coolvetica Rg`** format: pure `#000000` canvas, `148×148` circular B&W marble avatar `zaptousrey_bw_avatar.png`, `Roboto Bold 52px` display name, vector 8-lobe `bw_verified` `#FFFFFF` seal with **black** checkmark, `Roboto Regular 38px` `@handle`, `•••` dots, bold `Poppins-Bold.ttf` onscreen hook caption with `#FFFFFF` text + `#FFE81F` yellow accent trigger words (`dominating_hook` 2-line left-aligned or `dominating_center` 1-line centered Title Case via `--highlight-words`), `1080×863` `5:4` video window at `y=613..1476`, and centered `Coolvetica` `75px` clean white spoken captions with `0px` hard stroke + soft black shadow; or `build_kinetic_stacks.py` + `render_text_stack.py` when kinetic stacks are requested).
+  2. Approved on-screen hook copy (exact wording supplied by user; key trigger words highlighted in `#FFE81F` via `--highlight-words`, `#Hashtags` auto-tinted).
   3. Existing brand identity (`--brand <selected-brand-id>` display name/handle/avatar/canvas).
   4. Consistent typography, caption positioning, and 1-frame hard-cut caption timing.
+  5. **Portrait Thumbnail (Mandatory Every Time):** Always run **Stage 7** (`generate_thumbnail.py --brand <selected-brand-id>`) and deliver `<output-dir>\thumbnails\<clip-name>_thumb.png` alongside every rendered clip (including Stage 2 / Stage 0E user-edited clips) unless the user explicitly asks to skip thumbnails.
 - **Strict Restrictions (Zero Extra Edits):**
   - Do **NOT** add or search B-roll.
   - Do **NOT** add music or sound effects (`--no-music`, `--no-sub-breaths`, and remux the original audio stream untouched via `-map 0:v:0 -map 1:a:0 -c:v copy -c:a copy`).
@@ -391,9 +392,9 @@ python C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\render_text_
 
 ---
 
-## Stage 7: Viral Portrait Thumbnails (`Topic + Real Clip Frame`, Automatic)
+## Stage 7: Viral Portrait Thumbnails (`Topic + Real Clip Frame`, Mandatory Every Time)
 
-Run this stage alongside/after Stage 6 QA unless the user explicitly asks to skip thumbnails:
+**ALWAYS** run this stage on **every** rendered clip—including single-clip renders, Auto-Inbox batches, and Stage 2 / Stage 0E user-edited clips—unless the user explicitly asks to skip thumbnails. Never deliver a finished clip without its matching `<output-dir>\thumbnails\<clip-name>_thumb.png`.
 
 1. **Extract One Distinct Real Frame Per Clip:** From each rendered clip's actual `cuts.json` source footage, extract an expressive `16:9` close-up/medium frame of the speaker (`thumb_raw_clip_01.png`, `thumb_raw_clip_02.png`, ...) with a **different pose, expression, or hand gesture per clip**—preserving **the video's real studio setting** (real chair, backdrop, mic). **NEVER** reuse one identical picture across all clips and **never** replace the real studio room with an AI-invented background unless explicitly requested.
 2. **Apply Signature Brand Colors & Topic Headline Per Clip:** Pass `--brand <selected-brand-id>` and each clip's unique raw frame into [generate_thumbnail.py](./scripts/generate_thumbnail.py) (automatically choosing the brand's `thumbnail_grade` from `local_brand.json`—e.g. `bw_emerald_red` for legacy vs. `bw_crimson_editorial` for red editorial—with `--grade-bw` available as an explicit override):

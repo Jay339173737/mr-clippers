@@ -196,10 +196,13 @@ def make_verified_badge(
     p2 = (size * 0.435, size * 0.640)
     p3 = (size * 0.700, size * 0.370)
     sw = int(round(size * 0.088))
-    d.line([p1, p2, p3], fill=(255, 255, 255, 255), width=sw, joint="curve")
+    # Use black checkmark on light/white monochrome badges, white checkmark on colored badges
+    luma = 0.299 * color_rgb[0] + 0.587 * color_rgb[1] + 0.114 * color_rgb[2]
+    check_color = (0, 0, 0, 255) if luma > 180 else (255, 255, 255, 255)
+    d.line([p1, p2, p3], fill=check_color, width=sw, joint="curve")
     r_cap = sw / 2.0
     for px, py in (p1, p2, p3):
-        d.ellipse((px - r_cap, py - r_cap, px + r_cap, py + r_cap), fill=(255, 255, 255, 255))
+        d.ellipse((px - r_cap, py - r_cap, px + r_cap, py + r_cap), fill=check_color)
 
     return img.resize((diameter, diameter), Image.Resampling.LANCZOS)
 
@@ -229,6 +232,8 @@ def render_tweetcard_overlay_png(
     handle: str,
     badge_hex: str = "#41B0FB",
     hashtag_hex: str = DEFAULT_HASHTAG_HEX,
+    caption_accent_hex: str = "#FFE81F",
+    hook_style: str = "tweet_card",
     avatar_path: Path | None = None,
     show_badge: bool = True,
     width: int = CANVAS_W,
@@ -250,7 +255,7 @@ def render_tweetcard_overlay_png(
     nb_raw = draw.textbbox((0, 0), display_name, font=f_name)
     name_right_x = NAME_X + (nb_raw[2] - nb_raw[0])
 
-    # 3. Vector 8-lobe scalloped blue verified badge (optically centered at y=303)
+    # 3. Vector 8-lobe scalloped verified badge (optically centered at y=303)
     if show_badge:
         badge_img = make_verified_badge(BADGE_D, hex_to_rgb(badge_hex, BADGE_BLUE), lobes=8)
         canvas.alpha_composite(badge_img, (name_right_x + BADGE_GAP, DOT_CY - BADGE_D // 2))
@@ -269,30 +274,65 @@ def render_tweetcard_overlay_png(
     # 5. Right-side "..." menu dots
     draw_menu_dots(canvas)
 
-    # 6. 2-line tweet body (Poppins Regular 38px @ x=91, y=457 / 515)
-    body_font_p = find_font([
-        str(ASSETS_FONTS / "Poppins-Regular.ttf"),
-        r"%LOCALAPPDATA%\Microsoft\Windows\Fonts\Poppins-Regular.ttf",
-        str(ASSETS_FONTS / "Inter-Medium.ttf"),
-        r"C:\Windows\Fonts\segoeui.ttf",
-    ])
-    f_body = ImageFont.truetype(str(body_font_p), BODY_FONT_SIZE)
+    # 6. Onscreen Hook Caption
     norm_hl = {w.strip().lower().strip(".,!?;:\"'") for w in highlight_words if w.strip()}
+    hs = (hook_style or "tweet_card").strip().lower()
 
-    line_ys = [BODY_L1_TOP_Y, BODY_L2_TOP_Y]
-    ref_chars = ["W", "t"]
-    for idx, line in enumerate(headline_lines[:2]):
-        ref_bb = draw.textbbox((0, 0), ref_chars[idx], font=f_body)
-        ly = line_ys[idx] - ref_bb[1]
-        lx = float(BODY_X)
-        tokens = re.findall(r"\S+\s*", line)
-        for tok in tokens:
-            stripped = tok.strip()
-            clean = stripped.lower().strip(".,!?;:\"'")
-            is_tag = stripped.startswith("#")
-            color = hashtag_hex if (is_tag or clean in norm_hl) else BODY_WHITE
-            draw.text((lx, ly), tok, font=f_body, fill=color)
-            lx += draw.textlength(tok, font=f_body)
+    if hs in {"dominating_hook", "dominating_center"}:
+        bold_font_p = find_font([
+            str(ASSETS_FONTS / "Poppins-Bold.ttf"),
+            str(ASSETS_FONTS / "TikTokSans-SemiBold.ttf"),
+            r"C:\Windows\Fonts\arialbd.ttf",
+        ])
+        max_text_w = width - 152  # 76px safe margin each side
+        font_size = 56 if len(headline_lines) == 1 else 48
+        while font_size > 34:
+            f_hook = ImageFont.truetype(str(bold_font_p), font_size)
+            if all(draw.textlength(ln, font=f_hook) <= max_text_w for ln in headline_lines[:2]):
+                break
+            font_size -= 2
+        f_hook = ImageFont.truetype(str(bold_font_p), font_size)
+
+        line_h = int(round(font_size * 1.24))
+        total_h = line_h * min(2, len(headline_lines))
+        # Position cleanly in the black gap between profile header (~y=397) and video window (y=613)
+        band_top, band_bot = 432, WIN_Y - 34
+        start_y = band_top + max(0, (band_bot - band_top - total_h) // 2)
+
+        for idx, line in enumerate(headline_lines[:2]):
+            tokens = re.findall(r"\S+\s*", line)
+            full_w = draw.textlength(line, font=f_hook)
+            lx = (width - full_w) / 2.0 if (hs == "dominating_center" or len(headline_lines) == 1) else 80.0
+            ly = start_y + idx * line_h
+            for tok in tokens:
+                stripped = tok.strip()
+                clean = stripped.lower().strip(".,!?;:\"'")
+                is_accent = clean in norm_hl or stripped.startswith("#")
+                color = caption_accent_hex if is_accent else BODY_WHITE
+                draw.text((lx, ly), tok, font=f_hook, fill=color)
+                lx += draw.textlength(tok, font=f_hook)
+    else:
+        body_font_p = find_font([
+            str(ASSETS_FONTS / "Poppins-Regular.ttf"),
+            r"%LOCALAPPDATA%\Microsoft\Windows\Fonts\Poppins-Regular.ttf",
+            str(ASSETS_FONTS / "Inter-Medium.ttf"),
+            r"C:\Windows\Fonts\segoeui.ttf",
+        ])
+        f_body = ImageFont.truetype(str(body_font_p), BODY_FONT_SIZE)
+        line_ys = [BODY_L1_TOP_Y, BODY_L2_TOP_Y]
+        ref_chars = ["W", "t"]
+        for idx, line in enumerate(headline_lines[:2]):
+            ref_bb = draw.textbbox((0, 0), ref_chars[idx], font=f_body)
+            ly = line_ys[idx] - ref_bb[1]
+            lx = float(BODY_X)
+            tokens = re.findall(r"\S+\s*", line)
+            for tok in tokens:
+                stripped = tok.strip()
+                clean = stripped.lower().strip(".,!?;:\"'")
+                is_tag = stripped.startswith("#")
+                color = hashtag_hex if (is_tag or clean in norm_hl) else BODY_WHITE
+                draw.text((lx, ly), tok, font=f_body, fill=color)
+                lx += draw.textlength(tok, font=f_body)
 
     canvas.save(out_path)
     return out_path
@@ -555,7 +595,8 @@ def main() -> int:
     parser.add_argument("--output", required=True, help="Output MP4 path.")
     parser.add_argument("--brand", default="legacy", help="Brand profile ID in local_brand.json.")
     parser.add_argument("--headline", required=True, help="Exact 2-line post body text (use \\n for line 2; #hashtags auto-tinted).")
-    parser.add_argument("--highlight-words", default="", help="Optional comma-separated extra body words to tint hashtag blue.")
+    parser.add_argument("--highlight-words", default="", help="Optional comma-separated headline words to highlight with the accent color.")
+    parser.add_argument("--hook-style", default="", help="Optional override: tweet_card, dominating_hook (bold yellow-accent), or dominating_center.")
     parser.add_argument("--speaker2-words", default="", help="Optional comma-separated words to tint yellow (#FFFF00).")
     parser.add_argument("--words-json", default="", help="Optional pre-transcribed word JSON (supports per-word 'speaker': 1|2).")
     parser.add_argument("--whisper-model", default="small", help="faster-whisper model size if transcribing.")
@@ -575,6 +616,8 @@ def main() -> int:
     handle = brand["handle"]
     badge_hex = brand.get("accent_color") or "#41B0FB"
     hashtag_hex = brand.get("hashtag_color") or DEFAULT_HASHTAG_HEX
+    caption_accent_hex = brand.get("caption_accent_color") or "#FFE81F"
+    hook_style = args.hook_style.strip() or brand.get("hook_style") or "tweet_card"
     avatar_p = Path(brand["avatar"]).resolve() if brand.get("avatar") else DEFAULT_AVATAR
     show_badge = brand.get("badge", "").strip().lower() != "none"
 
@@ -600,6 +643,8 @@ def main() -> int:
             handle=handle,
             badge_hex=badge_hex,
             hashtag_hex=hashtag_hex,
+            caption_accent_hex=caption_accent_hex,
+            hook_style=hook_style,
             avatar_path=avatar_p,
             show_badge=show_badge,
         )
