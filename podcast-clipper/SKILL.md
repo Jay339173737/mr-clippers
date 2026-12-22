@@ -302,6 +302,29 @@ Read [broll-and-minimal-graphics.md](./references/broll-and-minimal-graphics.md)
   - **Preserve Existing Audio:** When an audio change is not explicitly requested, pass `--no-music` and `--no-sub-breaths` (or copy the original audio stream untouched).
   - *(Only when the user explicitly requests adding music: normalize speech to `-14 LUFS`, ensure music starts cleanly at `0:00` ducked to `-24 LUFS`, and vary mood-matched tracks from `E:\Creatives\03_Asset_Library\Audio\Music\Podcast\`.)*
 
+### Curse Word Censoring & Beep Sound Effects (When Censoring Is Requested or Required)
+When censoring explicit or inappropriate curse words across a clip or episode, run [censor_profanity.py](./scripts/censor_profanity.py) and enforce all five standards:
+1. **Detect Curse Words Accurately:** Review the full audio / word-timed Whisper JSON (`--detect-only` first), including partially spoken or clearly recognizable curse words (`f**k`, `sh*t`, etc.). **Never** censor normal words just because they sound similar to curse words.
+2. **Precise Beep Timing:** Place the beep strictly over the spoken curse word (`--pad-ms 25`, `--fade-ms 8`) — start when the curse word begins and end when it finishes so the original word is masked without bleeding into adjacent words or sentences.
+3. **Clean Sound Design:** Use a clean, consistent `1000 Hz` sine censor beep (`--beep-freq 1000 --beep-db -16`) loud enough to mask the word cleanly without overpowering the mix or adding unnecessary effects.
+4. **Subtitle Synchronization:** Export censored word timestamps (`--out-json` / `--out-srt`) and replace censored words in all on-screen captions/subtitles with `****` (`--sub-style stars`) or `[BEEP]` (`--sub-style beep`). **Never** display the full curse word in subtitles if its audio has been censored.
+5. **Final Audio Review:** Listen/inspect through the entire rendered video to confirm every intended curse word is covered and no beep clips the speaker's next words, music, or important SFX.
+
+```powershell
+# 1. Inspect detected curse words before rendering
+python C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\censor_profanity.py `
+  --whisper-json "<work-dir>\clip_01_whisper.json" --detect-only
+
+# 2. Censor audio + export synced censored JSON/SRT (then feed --out-json into captions)
+python C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\censor_profanity.py `
+  --input "<work-dir>\clip_01_raw.mp4" `
+  --whisper-json "<work-dir>\clip_01_whisper.json" `
+  --sub-style stars `
+  --output "<work-dir>\clip_01_censored.mp4" `
+  --out-json "<work-dir>\clip_01_whisper_censored.json" `
+  --out-srt "<work-dir>\clip_01_censored.srt"
+```
+
 ---
 
 ## Stage 5: Render Clips (`text_stack` Default Format)
@@ -364,7 +387,7 @@ python C:\Users\jayro\.gemini\config\skills\podcast-clipper\scripts\render_text_
    - **Campaign Compliance Audit:** If a brief applies, verify watermark/no-logo rules, zero banned AI footage, and `post_captions.txt` contains every required tag, name, hashtag, credit, and CTA.
    - **Opt-In B-Roll Check (only if `broll` was enabled):** Confirm every B-roll shot matches the spoken message, has motivated motion/audio, avoids repetition, and never overpowers stronger speaker moments.
    - **Thumbnails Check:** Inspect a contact sheet of `<output-dir>\thumbnails\clip_0X_thumb.png` via `read_file` to verify `1080×1920`, unique real studio frame per clip, clean `#000000` top fade, zero forehead blackout, and crisp lowercase `Poppins ExtraBold` topic text with generous margins.
-2. Verify output duration, `1080×1920`, `48000 Hz` stereo audio, zero audio interruptions, and A/V sync (`diff < 0.05s`) with `ffprobe`.
+2. Verify output duration, `1080×1920`, `48000 Hz` stereo audio, zero audio interruptions, A/V sync (`diff < 0.05s`) with `ffprobe`, and (when censoring was applied) confirm every curse word is cleanly masked by a consistent beep with matching `****` / `[BEEP]` subtitles.
 
 ---
 
