@@ -298,48 +298,170 @@ def render_tweetcard_overlay_png(
     return out_path
 
 
+_DANGLING_TAIL_WORDS = {
+    "a", "an", "the", "of", "in", "to", "for", "with", "on", "at", "by",
+    "from", "as", "is", "are", "was", "were", "be", "my", "your", "his",
+    "her", "our", "their", "its", "this", "that", "and", "or", "but", "so",
+    "if", "not", "no", "i", "you", "we", "they", "he", "she",
+}
+
+
+def merge_split_tokens(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rejoin hyphenated/contraction fragments emitted by Whisper (e.g. 'non' + '-dual' -> 'non-dual')."""
+    merged: list[dict[str, Any]] = []
+    for raw in words:
+        tok = str(raw.get("word") or "")
+        stripped = tok.strip()
+        if not stripped:
+            continue
+        item = {
+            "word": stripped,
+            "start": float(raw["start"]),
+            "end": float(raw["end"]),
+            "speaker": int(raw.get("speaker", 1) or 1),
+        }
+        if merged and (stripped.startswith("-") or stripped.startswith("'") or merged[-1]["word"].endswith("-")):
+            merged[-1]["word"] = merged[-1]["word"] + stripped
+            merged[-1]["end"] = max(merged[-1]["end"], item["end"])
+        else:
+            merged.append(item)
+    return merged
+
+
+def _make_beat(buf: list[dict[str, Any]]) -> dict[str, Any]:
+    text = " ".join(w["word"] for w in buf).strip()
+    speakers = [w["speaker"] for w in buf]
+    speaker = max(set(speakers), key=speakers.count)
+    return {
+        "text": text,
+        "start": float(buf[0]["start"]),
+        "end": float(buf[-1]["end"]),
+        "speaker": speaker,
+        "words": [w["word"].lower().strip(".,!?;:\"'—-") for w in buf],
+        "_raw": list(buf),
+    }
+
+
+def _rebalance_clause_beats(clause_words: list[dict[str, Any]], max_words: int, max_chars: int) -> list[dict[str, Any]]:
+    """Split a single continuous speaker clause into balanced, natural-reading phrases."""
+    if not clause_words:
+        return []
+    total_text = " ".join(w["word"] for w in clause_words)
+    if len(clause_words) <= max_words and len(total_text) <= max_chars:
+        return [_make_beat(clause_words)]
+
+    # Dynamic programming to minimize awkward splits, dangling connectors, and short-duration flashes
+    n = len(clause_words)
+    INF = 1e9
+    dp = [INF] * (n + 1)
+    prev = [-1] * (n + 1)
+    dp[0] = 0.0
+
+    for i in range(n):
+        if dp[i] >= INF:
+            continue
+        for j in range(i + 1, min(n, i + max_words) + 1):
+            seg = clause_words[i:j]
+            txt = " ".join(w["word"] for w in seg)
+            if len(txt) > max_chars and (j - i) > 1:
+                continue
+            dur = max(0.05, seg[-1]["end"] - seg[0]["start"])
+            cost = 0.0
+            # Prefer 2-3 words (balanced density, never overcrowded or single-word flicker)
+            wc = j - i
+            if wc == 1:
+                cost += 3.2 if dur < 0.50 else 1.8
+            elif wc == 4:
+                cost += 0.9
+            else:
+                cost += 0.2
+            # Penalize very fast beats (<0.55s)
+            if dur < 0.45:
+                cost += (0.45 - dur) * 12.0
+            elif dur < 0.60:
+                cost += (0.60 - dur) * 2.5
+            # Strongly penalize ending a non-final beat on a dangling article/preposition/connector
+            last_word = seg[-1]["word"]
+            last_clean = last_word.lower().strip(".,!?;:\"'—-")
+            if j < n:
+                if last_word.endswith((",", ";", ":", "—")):
+                    cost -= 2.2  # Natural comma break!
+                elif last_clean in _DANGLING_TAIL_WORDS:
+                    cost += 4.5
+                # Prefer breaking at natural micro-pauses between words
+                next_gap = clause_words[j]["start"] - seg[-1]["end"]
+                if next_gap > 0.15:
+                    cost -= min(2.0, next_gap * 5.0)
+            if dp[i] + cost < dp[j]:
+                dp[j] = dp[i] + cost
+                prev[j] = i
+
+    if prev[n] == -1:
+        return [_make_beat(clause_words)]
+
+    chunks: list[list[dict[str, Any]]] = []
+    cur = n
+    while cur > 0:
+        p = prev[cur]
+        chunks.append(clause_words[p:cur])
+        cur = p
+    chunks.reverse()
+    return [_make_beat(c) for c in chunks]
+
+
+def polish_beat_timings(beats: list[dict[str, Any]], max_hold: float = 0.22, min_dur: float = 0.52) -> list[dict[str, Any]]:
+    """Sync start to exact spoken word, bridge micro-gaps in continuous speech, and clear cleanly before pauses."""
+    for idx, b in enumerate(beats):
+        nxt = beats[idx + 1] if idx + 1 < len(beats) else None
+        is_sent_end = b["text"].rstrip().endswith((".", "!", "?", "—"))
+        if nxt is not None:
+            gap = nxt["start"] - b["end"]
+            same_speaker = (nxt["speaker"] == b["speaker"])
+            if same_speaker and not is_sent_end and gap <= 0.26:
+                # Continuous speech: seamless handoff right on the next phrase's spoken start
+                b["end"] = max(b["end"], nxt["start"])
+            else:
+                # Sentence/speaker/pause boundary: brief natural readability tail without lingering
+                desired_end = max(b["end"] + max_hold, b["start"] + min_dur)
+                cap_end = nxt["start"] - (0.04 if same_speaker else 0.05)
+                b["end"] = max(b["end"], min(desired_end, cap_end))
+        else:
+            b["end"] = max(b["end"] + 0.20, b["start"] + min_dur)
+        b.pop("_raw", None)
+    return beats
+
+
 def group_words_into_beats(
     words: list[dict[str, Any]],
-    max_words: int = 3,
-    max_chars: int = 16,
+    max_words: int = 4,
+    max_chars: int = 24,
 ) -> list[dict[str, Any]]:
-    """Group word timestamps into 1-3 word single-line beats (mean ~2 words), keeping natural casing & punctuation."""
-    beats: list[dict[str, Any]] = []
+    """Group word timestamps into natural, phrase-aware single-line beats with synced durations."""
+    merged = merge_split_tokens(words)
+    if not merged:
+        return []
+
+    # First split into natural clauses on speaker changes, sentence punctuation, or clear pauses (>0.40s)
+    clauses: list[list[dict[str, Any]]] = []
     buf: list[dict[str, Any]] = []
-
-    def flush() -> None:
-        nonlocal buf
-        if not buf:
-            return
-        text = " ".join(str(w["word"]).strip() for w in buf).strip()
-        speakers = [int(w.get("speaker", 1) or 1) for w in buf]
-        speaker = max(set(speakers), key=speakers.count)
-        beats.append({
-            "text": text,
-            "start": float(buf[0]["start"]),
-            "end": float(buf[-1]["end"]),
-            "speaker": speaker,
-            "words": [str(w["word"]).strip().lower().strip(".,!?;:\"'—-") for w in buf],
-        })
-        buf = []
-
-    for w in words:
-        token = str(w.get("word") or "").strip()
-        if not token:
-            continue
-        spk = int(w.get("speaker", 1) or 1)
-        prev_spk = int(buf[-1].get("speaker", 1) or 1) if buf else spk
-        candidate_len = sum(len(str(x["word"]).strip()) for x in buf) + len(token) + len(buf)
-        gap = (float(w["start"]) - float(buf[-1]["end"])) if buf else 0.0
-        if buf and (spk != prev_spk or len(buf) >= max_words or candidate_len > max_chars or gap > 0.35):
-            flush()
+    for w in merged:
+        if buf:
+            gap = w["start"] - buf[-1]["end"]
+            if w["speaker"] != buf[-1]["speaker"] or gap > 0.40:
+                clauses.append(buf)
+                buf = []
         buf.append(w)
-        if token.endswith((".", "!", "?", "—")):
-            flush()
-        elif token.endswith(",") and len(buf) >= 2:
-            flush()
-    flush()
-    return beats
+        if w["word"].endswith((".", "!", "?", "—")):
+            clauses.append(buf)
+            buf = []
+    if buf:
+        clauses.append(buf)
+
+    beats: list[dict[str, Any]] = []
+    for clause in clauses:
+        beats.extend(_rebalance_clause_beats(clause, max_words=max_words, max_chars=max_chars))
+
+    return polish_beat_timings(beats)
 
 
 def write_coolvetica_ass(
@@ -466,7 +588,7 @@ def main() -> int:
     else:
         words = transcribe_words(in_path, model_size=args.whisper_model)
 
-    beats = group_words_into_beats(words, max_words=3, max_chars=16)
+    beats = group_words_into_beats(words, max_words=4, max_chars=24)
 
     with tempfile.TemporaryDirectory(prefix="tweetcard_overlay_") as tmp:
         tmp_dir = Path(tmp)
